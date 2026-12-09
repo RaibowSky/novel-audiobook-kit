@@ -13,3 +13,4 @@ reports_*.json
 *.wav
 .env
 __pycache__/
+!work/demo/voice.wav

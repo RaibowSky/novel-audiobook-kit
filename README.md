@@ -69,6 +69,13 @@ TTS_BACKEND=fish FISH_API_KEY=... PAR=4 python tools/gen.py mybook 1-20
 
 - **聲音**：`REF_WAV` + `REF_TEXT` 是一段 10–30 秒的錄音和它一字不差的逐字稿，用來複製聲音。
   請用你自己的聲音，或你有權使用的聲音；不給就用後端的預設聲音（`sglang` 一定要給）。
+- **固定聲音**：不給參考音時，Fish 每次請求都會換一個說話人，整章聽起來像好幾個人在唸。
+  先生成一章，挑一句喜歡的（10 秒以上的旁白最好），鎖定成這本書的聲音，再整本重生：
+  ```bash
+  python tools/gen.py mybook --lock-voice 1:s1     # 第 1 章的 s1 存成 work/mybook/voice.wav + voice.txt
+  rm -r work/mybook/raw && python tools/gen.py mybook
+  ```
+  之後 `gen.py` 和 `fix.py` 都會自動用這個聲音。範例書就是這樣做的。
 - 已經生成的句子會保留在 `work/mybook/raw/chN/`，中斷了重跑只會補缺的。刪掉某句的 wav 再跑，就只重生那句。
 - 生成失敗三次以上的句子會放 0.6 秒靜音，並記在 `work/mybook/silenced.txt`。
 - 超過 24 MiB 的章節會自動降低位元率（Cloudflare 靜態檔案單檔上限 25 MiB）。

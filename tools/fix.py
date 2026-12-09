@@ -11,7 +11,7 @@ import gen
 
 args = sys.argv[1:]; book = args.pop(0)
 mode, val = args.pop(0), args.pop(0)
-fixes = load_fixes(book)
+fixes = load_fixes(book); gen.use_book_voice(book)
 targets = {}   # ch -> set of line ids
 if mode == '--word':
     for ch in parse_chapters(args, book):

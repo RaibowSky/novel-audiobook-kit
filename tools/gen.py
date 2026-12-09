@@ -7,14 +7,17 @@
 #   fish    Fish Audio API (paid): FISH_API_KEY, FISH_MODEL (see Fish's model list)
 #   openai  any OpenAI-compatible /v1/audio/speech: TTS_URL, TTS_API_KEY, TTS_MODEL, TTS_VOICE
 # Voice: REF_WAV + REF_TEXT = a 10-30 s recording and its exact transcript to clone (use your own voice or one you
-#   have the rights to). Without them the backend's default voice is used (sglang needs a reference).
+#   have the rights to). Without them the backend's default voice is used (sglang needs a reference) -- but a
+#   default voice is NOT fixed: Fish picks a different speaker on every request. To keep one voice, pick a line
+#   you like from work/BOOK/raw/ and save it as work/BOOK/voice.wav with its text in voice.txt: it is then used
+#   as the reference automatically (python tools/gen.py BOOK --lock-voice CH:ID does that for you).
 # PAR = parallel requests (default 4; a 24 GB GPU running S2 handles ~16).
 # Lines already generated are kept (work/BOOK/raw/chN/*.wav); delete a file to regenerate that line.
-import os, re, sys, io, json, time, wave, base64, threading, subprocess, urllib.request, urllib.error
+import os, re, sys, io, json, time, wave, base64, shutil, threading, subprocess, urllib.request, urllib.error
 import concurrent.futures as cf
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import (load_entries, parse_chapters, raw_dir, silence, is_pause, read_mono, trim, write_chapter,
-                    apply_fixes, load_fixes, SR)
+                    apply_fixes, load_fixes, SR, WORK)
 
 BACKEND = os.environ.get('TTS_BACKEND', 'sglang'); PAR = int(os.environ.get('PAR', '4'))
 REF_WAV = os.environ.get('REF_WAV'); REF_TEXT = os.environ.get('REF_TEXT', '')
@@ -69,8 +72,22 @@ def job(book, ch, i, e, out, fixes):
         with lock: open(os.path.join(os.path.dirname(os.path.dirname(out)), 'silenced.txt'), 'a', encoding='utf-8').write(json.dumps({'ch': ch, 'id': e['id'], 'text': e['text']}, ensure_ascii=False) + '\n')
     open(f + '.tmp', 'wb').write(data); os.replace(f + '.tmp', f)
 
+def use_book_voice(book):
+    global REF_WAV, REF_TEXT
+    v = os.path.join(WORK, book, 'voice.wav')
+    if not REF_WAV and os.path.exists(v):
+        REF_WAV, REF_TEXT = v, open(v[:-4] + '.txt', encoding='utf-8').read().strip()
+        print('voice:', v, flush=True)
+
 if __name__ == '__main__':
-    book = sys.argv[1]; chs = parse_chapters(sys.argv[2:], book); fixes = load_fixes(book)
+    book = sys.argv[1]
+    if len(sys.argv) > 3 and sys.argv[2] == '--lock-voice':   # save one generated line as the book's fixed voice
+        ch, lid = sys.argv[3].split(':'); ch = int(ch)
+        E = load_entries(book, ch); k = next(i for i, e in enumerate(E) if e['id'] == lid)
+        shutil.copy2(f'{raw_dir(book, ch)}/{k:03d}_{lid}.wav', os.path.join(WORK, book, 'voice.wav'))
+        open(os.path.join(WORK, book, 'voice.txt'), 'w', encoding='utf-8').write(re.sub(r'\[[^\]]*\]\s*', '', E[k].get('tts') or E[k]['text']))
+        sys.exit(f'saved work/{book}/voice.wav; delete work/{book}/raw/ and run gen.py again to re-voice the book with it')
+    chs = parse_chapters(sys.argv[2:], book); fixes = load_fixes(book); use_book_voice(book)
     for ch in chs:
         E = load_entries(book, ch); out = raw_dir(book, ch); os.makedirs(out, exist_ok=True); t0 = time.time()
         with cf.ThreadPoolExecutor(PAR) as ex:
