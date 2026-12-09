@@ -280,8 +280,10 @@ bookSel.onchange = () => { pushProgress(true); openBook(BOOKS.find(b => b.id ===
   try {   // merge with the server copy: per book, the newer one wins
     const remote = await fetch('api/progress', { cache: 'no-store' }).then(r => {
       // static hosting (GitHub Pages...): no API, so progress stays on this device and report mode is hidden
-      if (r.status === 404) { STATIC = true; document.body.classList.add('static'); return {}; }
-      if (!r.ok || !(r.headers.get('content-type') || '').includes('json')) { checkAuth(); return {}; }   // login expired or a server error: not static
+      // 404, or a 200 page that is not JSON (hosts that answer every path with index.html) = no backend
+      const isJson = (r.headers.get('content-type') || '').includes('json');
+      if (r.status === 404 || (r.ok && !isJson)) { STATIC = true; document.body.classList.add('static'); return {}; }
+      if (!r.ok) { checkAuth(); return {}; }   // login expired or a server error: not static
       return r.json();
     });
     for (const [k, v] of Object.entries(remote || {})) if (v && (!PROG[k] || v.at > PROG[k].at)) PROG[k] = v;

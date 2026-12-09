@@ -11,7 +11,8 @@ opts = dict(a[2:].split('=', 1) for a in sys.argv[1:] if a.startswith('--') and 
 if len(args) != 2: sys.exit(__doc__ or 'usage: split.py BOOK_ID novel.txt [--title=...] [--pattern=...]')
 book, src = args
 if not re.fullmatch(r'[a-z0-9]{1,20}', book): sys.exit('BOOK_ID: 1-20 lowercase letters or digits')
-PAT = opts.get('pattern', r'^\s*#*\s*(第\s*[0-9０-９零〇一二三四五六七八九十百千兩两]+\s*[章回節节][^\n]*|Chapter\s+\d+[^\n]*)\s*$')
+# a heading is short and does not end like a sentence, so body lines such as 「第二回合開始了。」 are not split on
+PAT = opts.get('pattern', r'^\s*#*\s*(第\s*[0-9０-９零〇一二三四五六七八九十百千兩两]+\s*[章回節节](?:[^\n。！？!?…」』]{0,40})|Chapter\s+\d+[^\n]{0,60})\s*$')
 
 raw = open(src, 'rb').read()
 for enc in ('utf-8-sig', 'gb18030', 'big5'):

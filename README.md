@@ -87,11 +87,14 @@ TTS_BACKEND=fish FISH_API_KEY=... PAR=4 python tools/gen.py mybook 1-20
 
 ```bash
 npx wrangler login
-npx -y cf@latest auth login
+npx -y cf@1 auth login
 python tools/deploy_site.py                       # 或 --emails a@x.com,b@y.com 指定誰能登入
 ```
 
-它會建好資料庫和資料表、部署網站，並用 Cloudflare Access 把**整個 Worker** 鎖在登入後面：
+它會建好資料庫和資料表、部署網站，並用 Cloudflare Access 把**整個 Worker** 鎖在登入後面。
+過程是「先關門再開放」：新網站先以不對外的狀態上傳，登入保護設好後才開網址，最後實際連一次確認會被要求登入；
+中途任何一步失敗，網站都不會在沒保護的情況下公開。兩個工具要登入**同一個** Cloudflare 帳號。
+
 不管從 workers.dev 還是之後綁的自己網域連進來都要登入，預設只有你的 Cloudflare 帳號 email 能進。
 可以重複執行，已經建好的會沿用。**不需要買網域**，網址是 `https://audiobook.<你的子網域>.workers.dev`。
 

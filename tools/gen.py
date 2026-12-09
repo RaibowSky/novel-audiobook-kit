@@ -14,7 +14,7 @@
 # S2_DIR = the server's folder (default ~/s2) when gen.py runs on the same machine as the sglang server.
 # PAR = parallel requests (default 4; a 24 GB GPU running S2 handles ~16).
 # Lines already generated are kept (work/BOOK/raw/chN/*.wav); delete a file to regenerate that line.
-import os, re, sys, io, json, time, wave, base64, shutil, threading, subprocess, urllib.request, urllib.error
+import os, re, sys, io, json, time, wave, base64, shutil, threading, subprocess, urllib.request, urllib.error, urllib.parse
 import concurrent.futures as cf
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import (load_entries, parse_chapters, raw_dir, silence, is_pause, read_mono, trim, write_chapter,
@@ -80,6 +80,10 @@ def use_book_voice(book):
     if not REF_WAV and os.path.exists(v):
         REF_WAV, REF_TEXT = v, open(v[:-4] + '.txt', encoding='utf-8').read().strip()
         if BACKEND == 'sglang':   # the server only reads files under its own folder (run_s2_server.sh WORKDIR)
+            host = urllib.parse.urlparse(os.environ.get('TTS_URL', 'http://localhost:8000')).hostname
+            if host not in ('localhost', '127.0.0.1', '::1') and not os.environ.get('S2_DIR'):
+                sys.exit(f'TTS_URL is a remote server: copy {v} to the server and set REF_WAV to its path there '
+                         '(and REF_TEXT to the contents of voice.txt), or set S2_DIR if that folder is shared with the server')
             d = os.path.join(os.path.expanduser(os.environ.get('S2_DIR', '~/s2')), 'voices'); os.makedirs(d, exist_ok=True)
             REF_WAV = os.path.join(d, book + '.wav'); shutil.copy2(v, REF_WAV)
         print('voice:', REF_WAV, flush=True)
@@ -88,10 +92,17 @@ if __name__ == '__main__':
     book = sys.argv[1]
     if len(sys.argv) > 3 and sys.argv[2] == '--lock-voice':   # save one generated line as the book's fixed voice
         ch, lid = sys.argv[3].split(':'); ch = int(ch)
-        E = load_entries(book, ch); k = next(i for i, e in enumerate(E) if e['id'] == lid)
-        shutil.copy2(f'{raw_dir(book, ch)}/{k:03d}_{lid}.wav', os.path.join(WORK, book, 'voice.wav'))
-        open(os.path.join(WORK, book, 'voice.txt'), 'w', encoding='utf-8').write(re.sub(r'\[[^\]]*\]\s*', '', E[k].get('tts') or E[k]['text']))
-        sys.exit(f'saved work/{book}/voice.wav; delete work/{book}/raw/ and run gen.py again to re-voice the book with it')
+        E = load_entries(book, ch); k = next((i for i, e in enumerate(E) if e['id'] == lid), None)
+        if k is None: sys.exit(f'no line {lid} in chapter {ch}')
+        src = f'{raw_dir(book, ch)}/{k:03d}_{lid}.wav'
+        if not os.path.exists(src): sys.exit(f'{src} does not exist: generate chapter {ch} first')
+        spoken = apply_fixes(E[k].get('tts') or E[k]['text'], load_fixes(book))   # exactly what the TTS was given
+        w = wave.open(src); dur = w.getnframes() / w.getframerate(); w.close()
+        if is_pause(spoken) or dur < 4: sys.exit(f'{lid} is {dur:.1f} s: pick a spoken line of 5-30 s (a longer narration line is best)')
+        shutil.copy2(src, os.path.join(WORK, book, 'voice.wav'))
+        open(os.path.join(WORK, book, 'voice.txt'), 'w', encoding='utf-8').write(re.sub(r'\[[^\]]*\]\s*', '', spoken))
+        print(f'saved work/{book}/voice.wav ({dur:.1f} s); delete work/{book}/raw/ and run gen.py again to re-voice the book with it')
+        sys.exit(0)
     chs = parse_chapters(sys.argv[2:], book); fixes = load_fixes(book); use_book_voice(book)
     for ch in chs:
         E = load_entries(book, ch); out = raw_dir(book, ch); os.makedirs(out, exist_ok=True); t0 = time.time()
