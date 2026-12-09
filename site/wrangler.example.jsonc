@@ -7,10 +7,11 @@
   "name": "audiobook",
   "main": "src/index.js",
   "compatibility_date": "2026-11-01",
-  // Only serve on your own domain (protected by Cloudflare Access). The *.workers.dev and preview URLs are NOT behind
-  // Access, and anyone could send a fake cf-access-authenticated-user-email header there. For a quick test without a
-  // domain, set workers_dev to true temporarily.
-  "workers_dev": false,
+  // No domain needed: the site is served at https://audiobook.<your-subdomain>.workers.dev
+  // Right after the first deploy, turn on Cloudflare Access for it (dashboard > Workers & Pages > audiobook >
+  // Settings > Domains & Routes > workers.dev > Enable Cloudflare Access). Until then anyone with the URL can open it.
+  // With your own domain instead: add "routes" below, protect that domain with Access, and set workers_dev to false.
+  "workers_dev": true,
   "preview_urls": false,
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/media/*"] },
   "d1_databases": [{ "binding": "DB", "database_name": "audiobook", "database_id": "PASTE-YOUR-DATABASE-ID", "migrations_dir": "migrations" }]

@@ -91,9 +91,14 @@ npx wrangler d1 migrations apply audiobook --remote
 npx wrangler deploy
 ```
 
-部署前在 `wrangler.jsonc` 的 `routes` 填上自己的網域。範例設定預設關閉 `*.workers.dev` 網址，因為那個網址不在 Access 保護內。
+**不需要買網域。** 部署後網址是 `https://audiobook.<你的子網域>.workers.dev`。部署完**馬上**開登入保護：
+Cloudflare 後台 → Workers & Pages → audiobook → Settings → Domains & Routes → `workers.dev` 那一列按 **Enable Cloudflare Access**，
+再按 Manage Cloudflare Access 填入可以登入的 email。沒開之前，知道網址的人都看得到。
 
-**請把網站放在 [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/applications/) 後面**（Zero Trust 免費方案 50 人內免費）：
+有自己的網域的話：在 `wrangler.jsonc` 加 `routes`，替那個網域設定 Access，並把 `workers_dev` 改成 `false`
+（不然 workers.dev 網址會成為沒有保護的後門）。
+
+**請一定要開 [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/applications/)**（Zero Trust 免費方案 50 人內免費，workers.dev 網址也能開，見上面）：
 - 有聲書不要公開散布（版權，見下方）。
 - 每個人的收聽進度是靠 Access 的登入信箱分開的；沒有 Access 時所有人共用同一份進度。
 
