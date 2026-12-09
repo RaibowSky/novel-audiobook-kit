@@ -81,6 +81,8 @@
 //   media/<id>/index.json            [{ num, title, duration }]
 //   media/<id>/chN.mp3 + chN.json    { num, title, duration, entries: [{ id, p, text, begin, end }] }
 const $ = (id) => document.getElementById(id);
+// index.json is always fetched fresh; its duration doubles as a version, so a re-made chapter never comes from an old cache
+const chUrl = (bk, ch, ext) => bk.base + 'ch' + ch.num + '.' + ext + (ch.duration ? '?v=' + ch.duration : '');
 const audioEl = $('audio'), contentEl = $('content'), chSel = $('chSel'), bookSel = $('bookSel'), rateEl = $('rate');
 const store = {   // localStorage can be unavailable (private mode): never let that break the player
   get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -123,8 +125,8 @@ async function prefetch() {
       const key = bk.id + ':' + ch.num, c = CACHE.get(key) || {};
       if (c.url && c.data) continue;
       try {
-        c.data = c.data || await fetch(bk.base + 'ch' + ch.num + '.json', { cache: 'no-cache' }).then(r => { if (!r.ok) throw r.status; return r.json(); });
-        c.url = c.url || URL.createObjectURL(await fetch(bk.base + 'ch' + ch.num + '.mp3', { cache: 'no-cache' }).then(r => { if (!r.ok) throw r.status; return r.blob(); }));
+        c.data = c.data || await fetch(chUrl(bk, ch, 'json')).then(r => { if (!r.ok) throw r.status; return r.json(); });
+        c.url = c.url || URL.createObjectURL(await fetch(chUrl(bk, ch, 'mp3')).then(r => { if (!r.ok) throw r.status; return r.blob(); }));
         CACHE.set(key, c);
       } catch (e) { break; }
     }
@@ -138,7 +140,7 @@ async function loadChapter(idx, autoplay = false, startAt = 0) {
   setProgress(ch.num, startAt); pushProgress(true);
   loadedNum = null;
   audioEl.onloadedmetadata = () => { if (startAt) audioEl.currentTime = startAt; loadedNum = ch.num; checkPair(ch, bk); };
-  audioEl.src = cached && cached.url ? cached.url : bk.base + 'ch' + ch.num + '.mp3';   // start audio first (iOS background play)
+  audioEl.src = cached && cached.url ? cached.url : chUrl(bk, ch, 'mp3');   // start audio first (iOS background play)
   audioEl.playbackRate = parseFloat(rateEl.value);
   if (autoplay) audioEl.play().catch(() => {});
   setMediaMeta(ch);
@@ -146,7 +148,7 @@ async function loadChapter(idx, autoplay = false, startAt = 0) {
 }
 async function showText(ch, bk, data) {
   contentEl.innerHTML = '<p class="empty">載入中…</p>';
-  try { data = data || await fetch(bk.base + 'ch' + ch.num + '.json').then(r => { if (!r.ok) throw r.status; return r.json(); }); }
+  try { data = data || await fetch(chUrl(bk, ch, 'json')).then(r => { if (!r.ok) throw r.status; return r.json(); }); }
   catch (e) {
     if (book !== bk || CHAPTERS[cur] !== ch) return;
     contentEl.innerHTML = '<p class="empty">載入失敗，點這裡重試</p>'; contentEl.firstChild.onclick = () => showText(ch, bk); checkAuth(); return;
