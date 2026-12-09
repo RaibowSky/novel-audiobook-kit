@@ -1,0 +1,187 @@
+# 有聲書工作流範本
+
+把一本小說（txt / md）做成**逐句同步**的有聲書網站：播放時目前這句會高亮，點任何一句就跳過去聽，
+聽到唸錯的句子可以直接在網頁上標記，再只重生那幾句、拼回原本的章節。
+
+適合長篇連載（上千章）：每句單獨生成，任何一句都能單獨重做，不必整章重來。
+
+範例：`site/public/media/demo/` 是一篇原創短篇《燈塔郵差》，用 Fish Audio S3 的預設聲音生成，
+`npx wrangler dev` 打開就能聽（見「本機預覽」）。
+
+## 流程
+
+```
+novel.txt ──split.py──▶ 每章的句子表 (work/<書>/tags/chN.json)
+                │
+                ├─tag.py（選用）── LLM 幫對白加上情緒標記 [whisper, nervous]
+                │
+                └─gen.py──▶ 每句一個 wav ──拼接──▶ site/public/media/<書>/chN.mp3 + chN.json（每句的起訖時間）
+                                                         │
+                                            網站播放、逐句高亮、報錯模式
+                                                         │
+          reports.py 下載被標記的句子 ─▶ fix.py 只重生那幾句並拼回 ─▶ 重新部署
+          asr_scan.py 用語音辨識找出「一直被唸錯的字」─▶ fixes.txt 加同音字 ─▶ fix.py
+```
+
+## 需求
+
+- Python 3.10+、ffmpeg（要在 PATH 裡）
+- `pip install -r requirements.txt`
+- 網站：Node.js 18+（用 `npx wrangler`），Cloudflare 帳號（免費方案就夠）
+- 語音辨識檢查（選用）：NVIDIA GPU，`pip install faster-whisper pypinyin cn2an zhconv`
+
+## 一步一步
+
+### 1. 切章
+
+```bash
+python tools/split.py mybook novel.txt --title=書名
+```
+
+`mybook` 是書的代號（小寫英數字，最多 20 字）。預設用「第N章 / 第N回 / Chapter N」切章，
+格式不同就加 `--pattern=正規表示式`。每個非空行是一段，標題是 `p = -1`。
+
+### 2. 加情緒標記（選用）
+
+```bash
+export LLM_BASE_URL=https://api.deepseek.com/v1 LLM_API_KEY=... LLM_MODEL=deepseek-chat
+python tools/tag.py mybook 1-20
+```
+
+任何 OpenAI 相容的聊天 API 都可以。原文不會被改動（程式會檢查），標記只加在 `tts` 欄位裡。
+注意不要讓模型用 sigh、laugh 這類「聲音」當標記：表現力強的 TTS 會真的發出嘆氣聲、笑聲，程式會自動濾掉。
+
+### 3. 生成語音
+
+三種後端，用 `TTS_BACKEND` 選：
+
+| 後端 | 說明 | 要設定的環境變數 |
+|---|---|---|
+| `sglang` | 自己架 Fish S2-Pro（見下方「自架 S2」） | `TTS_URL`（預設 `http://localhost:8000`）、`REF_WAV`、`REF_TEXT` |
+| `fish` | Fish Audio 官方 API（付費） | `FISH_API_KEY`、`FISH_MODEL`（模型名稱見 Fish 文件） |
+| `openai` | 任何 OpenAI 相容的 `/v1/audio/speech` | `TTS_URL`、`TTS_API_KEY`、`TTS_MODEL`、`TTS_VOICE` |
+
+```bash
+TTS_BACKEND=fish FISH_API_KEY=... PAR=4 python tools/gen.py mybook 1-20
+```
+
+- **聲音**：`REF_WAV` + `REF_TEXT` 是一段 10–30 秒的錄音和它一字不差的逐字稿，用來複製聲音。
+  請用你自己的聲音，或你有權使用的聲音；不給就用後端的預設聲音（`sglang` 一定要給）。
+- 已經生成的句子會保留在 `work/mybook/raw/chN/`，中斷了重跑只會補缺的。刪掉某句的 wav 再跑，就只重生那句。
+- 生成失敗三次以上的句子會放 0.6 秒靜音，並記在 `work/mybook/silenced.txt`。
+- 超過 24 MiB 的章節會自動降低位元率（Cloudflare 靜態檔案單檔上限 25 MiB）。
+
+### 4. 網站
+
+```bash
+cd site
+cp wrangler.example.jsonc wrangler.jsonc
+npx wrangler d1 create audiobook          # 把印出來的 database_id 貼進 wrangler.jsonc
+npx wrangler d1 migrations apply audiobook --remote
+npx wrangler deploy
+```
+
+**請把網站放在 [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/applications/) 後面**（Zero Trust 免費方案 50 人內免費）：
+- 有聲書不要公開散布（版權，見下方）。
+- 每個人的收聽進度是靠 Access 的登入信箱分開的；沒有 Access 時所有人共用同一份進度。
+
+播放頁功能（手機版會把設定收進「⋯」）：書和章節選單、語速、逐句高亮與自動捲動、點句子跳播、深淺色、字級、
+鎖定畫面控制（Media Session）、多裝置進度同步、預先下載後面兩章（手機關螢幕後網路常被切斷）、
+報錯模式（點句子標記唸錯的地方）。
+
+### 只想要一個網頁：GitHub Pages（免費、不用 Cloudflare）
+
+`site/public/` 本身就是完整的靜態網站，直接丟到 GitHub Pages、Netlify 或任何靜態空間就能聽。
+偵測到沒有後端 API 時，播放頁自動切換成純靜態模式：
+
+- 逐句高亮、點句跳播、語速、預先下載、鎖定畫面控制都正常
+- 收聽進度只存在這台裝置（不跨裝置同步），報錯模式隱藏
+
+GitHub Pages 的限制：**公開 repo 的網頁任何人都看得到**（私人 repo 的 Pages 要付費方案），
+單檔上限 100 MB、整站建議 1 GB 內。所以它適合放範例或公有領域作品，**不要放受版權保護的書**；
+自己買的書請用上面的 Cloudflare + Access。
+
+### 本機預覽
+
+```bash
+cd site && cp wrangler.example.jsonc wrangler.jsonc
+npx wrangler d1 migrations apply audiobook --local
+npx wrangler dev
+```
+
+打開 http://localhost:8787 就能聽範例書。
+
+### 5. 修正唸錯的句子
+
+**聽眾標記的句子**（網頁上開「報錯模式」點句子）：
+
+```bash
+python tools/reports.py mybook reports_mybook.json     # 從 D1 下載標記
+python tools/fix.py mybook --ids reports_mybook.json    # 只重生這些句子（換一個 seed 再唸一次）並拼回
+python tools/reports.py --clear mybook                  # 修完清掉標記
+npx wrangler deploy                                     # 在 site/ 裡
+```
+
+**一直唸錯的字**（例如罕見的人名、多音字）：在 `work/mybook/fixes.txt` 加一行 `原文=同音字`，
+網頁上顯示的還是原文，只有送給 TTS 的字會換掉：
+
+```
+旼炡=民征
+乾脆=干脆
+```
+
+```bash
+python tools/fix.py mybook --word 旼炡      # 只重生含這個字的句子
+```
+
+**用語音辨識找出唸錯的字**：
+
+```bash
+python tools/asr_scan.py mybook
+```
+
+它會把每章轉成文字、用拼音逐字對齊原文，列出「同一個字一再被聽成別的音」的清單。
+TTS 唸錯字通常是系統性的（同一個字每次都錯），所以真正的問題會排在最前面；
+Whisper 自己也會聽錯（in/ing、zh/z 之類），這些已經合併掉，但修之前還是看一下例句。
+
+經驗：表現力強的模型常把**繁體罕用字**唸錯（乾→qián、藉口、嘴脣、櫃檯、親暱、颳風），
+在 `fixes.txt` 換成簡體或同音字就好。
+
+## 自架 S2
+
+`server/run_s2_server.sh` 在任何有 NVIDIA GPU（24 GB 以上）的 Linux 機器上安裝 SGLang-Omni 並啟動 Fish S2-Pro：
+自己的電腦、租的 GPU（RunPod、Vast、Modal…）、或你自己打開的 Colab notebook 都可以。
+
+```bash
+bash server/run_s2_server.sh ~/s2
+# 參考聲音要放在 ~/s2 底下（伺服器只讀得到那裡的檔案）
+TTS_BACKEND=sglang REF_WAV=~/s2/voice.wav REF_TEXT="錄音的逐字稿" PAR=16 python tools/gen.py mybook
+```
+
+第一次啟動會編譯 GPU kernel，要 10–20 分鐘。L4 跑 16 句並行大約是即時速度的 20 倍以上。
+
+**S2-Pro 權重是 Fish Audio Research License：只能研究和非商業使用**，商用要另外向 Fish Audio 取得授權。
+使用前請讀 [LICENSE](https://huggingface.co/fishaudio/s2-pro/blob/main/LICENSE.md)。
+
+## 檔案格式
+
+`work/<書>/tags/chN.json`（每章的句子表）：
+
+```json
+[{"id": "title", "p": -1, "text": "第1章 最後一封信", "tts": "[calm, storytelling] 第1章 最後一封信"},
+ {"id": "s0", "p": 0, "text": "港口的霧……", "tts": "港口的霧……"}]
+```
+
+`site/public/media/<書>/chN.json`（播放器用）：每句加上 `begin` / `end`（秒），以及整章 `duration`。
+播放器會比對這個長度和 mp3 的實際長度，對不上（例如瀏覽器快取了修正前的舊 mp3）就自動重新下載。
+
+`site/public/books.json` 是書單，`split.py` 會自動加入新書。
+
+## 版權與使用
+
+- 這個範本只提供工具。**請只為你有權使用的文本製作有聲書**：自己寫的、公有領域的、或你買了正版、只供自己收聽的。
+  不要散布受版權保護的作品的有聲版本，網站請放在 Access 後面、只給自己人用。
+- 參考聲音請用自己的，或已取得同意的聲音。不要複製別人的聲音。
+- 範例《燈塔郵差》是為這個範本寫的原創短篇，可以自由使用。
+
+程式碼以 MIT 授權釋出（見 `LICENSE`）。模型與 API 依各自的授權與服務條款。

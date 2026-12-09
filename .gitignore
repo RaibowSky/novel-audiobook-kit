@@ -1,0 +1,15 @@
+# your books, generated audio and secrets stay out of git (the demo book is the only exception)
+work/*
+!work/demo/
+work/demo/raw/
+work/demo/backup/
+work/demo/asr_scan.jsonl
+site/public/media/*
+!site/public/media/demo/
+site/wrangler.jsonc
+site/.wrangler/
+node_modules/
+reports_*.json
+*.wav
+.env
+__pycache__/

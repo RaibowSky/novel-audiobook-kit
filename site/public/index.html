@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>有聲書</title>
+<style>
+  :root { --bg:#121316; --card:#1b1d22; --text:#e4e6eb; --muted:#9aa0a6; --accent:#f59e0b; --active-bg:rgba(245,158,11,.22); --border:#2c2f36; }
+  body.light { --bg:#f7f5f0; --card:#fff; --text:#1f2328; --muted:#656d76; --accent:#d97706; --active-bg:rgba(217,119,6,.18); --border:#e5e0d5; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Microsoft JhengHei",sans-serif; line-height:1.85; }
+  header { position:sticky; top:0; z-index:10; background:var(--card); border-bottom:1px solid var(--border); padding:10px 16px; display:flex; flex-direction:column; gap:8px; }
+  .row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+  .row.spread { justify-content:space-between; }
+  button, select { background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:6px 12px; font-size:14px; cursor:pointer; }
+  select { max-width:60vw; }
+  button.active { border-color:var(--accent); color:var(--accent); font-weight:600; }
+  button.danger.active { border-color:#ef4444; color:#ef4444; }
+  label.small { font-size:13px; color:var(--muted); }
+  audio { width:100%; height:38px; }
+  main { max-width:760px; margin:0 auto; padding:20px 18px 80px; font-size:18px; }
+  h1 { font-size:1.35em; margin:0 0 18px; padding-bottom:8px; border-bottom:1px solid var(--border); }
+  p { margin:0 0 14px; text-indent:2em; }
+  .sent { cursor:pointer; border-radius:4px; padding:1px 2px; transition:background-color .15s ease; }
+  .sent:hover { background:rgba(255,255,255,.08); }
+  .sent.active { background:var(--active-bg); color:var(--accent); font-weight:500; }
+  .sent.reported { text-decoration:underline wavy #ef4444; text-underline-offset:4px; }
+  body.report-mode .sent { cursor:crosshair; }
+  body.report-mode .sent:hover { background:rgba(239,68,68,.15); }
+  #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:var(--card); color:var(--text); border:1px solid var(--border);
+           border-radius:8px; padding:8px 14px; font-size:14px; z-index:50; opacity:0; pointer-events:none; transition:opacity .2s; }
+  #toast.show { opacity:1; }
+  .empty { color:var(--muted); text-indent:0; }
+  #moreBtn { display:none; }
+  body.static #reportBtn { display:none; }
+  @media (max-width: 640px) {
+    header { padding:8px 10px; gap:6px; }
+    .row { gap:6px; }
+    button, select { padding:6px 9px; }
+    #bookSel { flex:1 1 100%; max-width:none; }
+    #chSel { flex:1; min-width:0; max-width:none; }
+    #nav { flex:1 1 100%; flex-wrap:nowrap; }
+    #moreBtn { display:inline-block; }
+    #tools { display:none; }
+    header.open #tools { display:flex; }
+    main { padding:14px 14px 80px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="row spread">
+    <div class="row">
+      <select id="bookSel" aria-label="書"></select>
+      <div class="row" id="nav">
+        <button id="prevBtn" aria-label="上一章">‹</button>
+        <select id="chSel" aria-label="章節"></select>
+        <button id="nextBtn" aria-label="下一章">›</button>
+        <button id="moreBtn" aria-label="設定">⋯</button>
+      </div>
+    </div>
+    <div class="row" id="tools">
+      <label class="small">語速
+        <select id="rate"><option>0.8</option><option selected>1.0</option><option>1.25</option><option>1.5</option><option>1.75</option><option>2.0</option></select>
+      </label>
+      <button id="autoScrollBtn" class="active">自動捲動：開</button>
+      <button id="themeBtn">淺色</button>
+      <button id="fsDown" title="字縮小">A-</button>
+      <button id="fsUp" title="字放大">A+</button>
+      <button id="reportBtn" class="danger" title="開啟後點句子即可標記唸錯的地方，再點一次取消">報錯模式</button>
+    </div>
+  </div>
+  <audio id="audio" controls preload="metadata"></audio>
+</header>
+<main id="content"><p class="empty">載入中…</p></main>
+<div id="toast"></div>
+
+<script>
+// Data layout (made by tools/gen.py):
+//   books.json                       [{ id, title, base: 'media/<id>/' }]
+//   media/<id>/index.json            [{ num, title, duration }]
+//   media/<id>/chN.mp3 + chN.json    { num, title, duration, entries: [{ id, p, text, begin, end }] }
+const $ = (id) => document.getElementById(id);
+const audioEl = $('audio'), contentEl = $('content'), chSel = $('chSel'), bookSel = $('bookSel'), rateEl = $('rate');
+const store = {   // localStorage can be unavailable (private mode): never let that break the player
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+};
+let BOOKS = [], book = null, CHAPTERS = [], cur = 0, entries = [], activeId = null, loadedNum = null;
+let autoScroll = true, reportMode = false, reported = new Set(), STATIC = false;
+
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2200); }
+
+// ---- reading progress: { <book>: { num, pos, at } }, kept locally and on the server; the newest wins ----
+let PROG = store.get('ab_prog', {}), lastPush = 0;
+function setProgress(num, pos) {
+  const o = PROG[book.id];
+  if (o && o.num === num && Math.abs(o.pos - pos) < 2) return;
+  PROG[book.id] = { num, pos: Math.floor(pos || 0), at: Date.now() };
+  store.set('ab_prog', PROG); store.set('ab_book', book.id);
+}
+function pushProgress(force) {
+  const p = book && PROG[book.id];
+  if (STATIC) return;
+  if (!p || (!force && Date.now() - lastPush < 15000)) return;
+  lastPush = Date.now();
+  const body = JSON.stringify({ book: book.id, ...p });
+  if (force && navigator.sendBeacon) navigator.sendBeacon('api/progress', new Blob([body], { type: 'application/json' }));
+  else fetch('api/progress', { method: 'POST', headers: { 'content-type': 'application/json' }, body, keepalive: true }).catch(() => {});
+}
+
+// ---- keep the next chapters in memory: phones cut a background page's network a few minutes after the screen goes off ----
+const AHEAD = 2, CACHE = new Map();   // 'book:num' -> { url, data }
+let prefetching = false;
+async function prefetch() {
+  if (prefetching) return; prefetching = true;
+  try {
+    const bk = book, keep = new Set();
+    for (let i = 0; i <= AHEAD; i++) if (CHAPTERS[cur + i]) keep.add(bk.id + ':' + CHAPTERS[cur + i].num);
+    for (const [k, v] of CACHE) if (!keep.has(k)) { if (v.url && v.url !== audioEl.src) URL.revokeObjectURL(v.url); CACHE.delete(k); }
+    for (let i = 1; i <= AHEAD && book === bk; i++) {
+      const ch = CHAPTERS[cur + i]; if (!ch) break;
+      const key = bk.id + ':' + ch.num, c = CACHE.get(key) || {};
+      if (c.url && c.data) continue;
+      try {
+        c.data = c.data || await fetch(bk.base + 'ch' + ch.num + '.json', { cache: 'no-cache' }).then(r => { if (!r.ok) throw r.status; return r.json(); });
+        c.url = c.url || URL.createObjectURL(await fetch(bk.base + 'ch' + ch.num + '.mp3', { cache: 'no-cache' }).then(r => { if (!r.ok) throw r.status; return r.blob(); }));
+        CACHE.set(key, c);
+      } catch (e) { break; }
+    }
+  } finally { prefetching = false; }
+}
+
+// ---- chapters ----
+async function loadChapter(idx, autoplay = false, startAt = 0) {
+  cur = idx; activeId = null; chSel.value = idx;
+  const ch = CHAPTERS[idx], bk = book, cached = CACHE.get(bk.id + ':' + ch.num);
+  setProgress(ch.num, startAt); pushProgress(true);
+  loadedNum = null;
+  audioEl.onloadedmetadata = () => { if (startAt) audioEl.currentTime = startAt; loadedNum = ch.num; checkPair(ch, bk); };
+  audioEl.src = cached && cached.url ? cached.url : bk.base + 'ch' + ch.num + '.mp3';   // start audio first (iOS background play)
+  audioEl.playbackRate = parseFloat(rateEl.value);
+  if (autoplay) audioEl.play().catch(() => {});
+  setMediaMeta(ch);
+  await showText(ch, bk, cached && cached.data);
+}
+async function showText(ch, bk, data) {
+  contentEl.innerHTML = '<p class="empty">載入中…</p>';
+  try { data = data || await fetch(bk.base + 'ch' + ch.num + '.json').then(r => { if (!r.ok) throw r.status; return r.json(); }); }
+  catch (e) {
+    if (book !== bk || CHAPTERS[cur] !== ch) return;
+    contentEl.innerHTML = '<p class="empty">載入失敗，點這裡重試</p>'; contentEl.firstChild.onclick = () => showText(ch, bk); checkAuth(); return;
+  }
+  if (book !== bk || CHAPTERS[cur] !== ch) return;   // the listener moved on while this was loading
+  entries = data.entries; contentEl.dataset.duration = data.duration || 0;
+  contentEl.innerHTML = '';
+  let para = null, lastP = null;
+  for (const e of entries) {
+    const sp = document.createElement('span');
+    sp.className = 'sent'; sp.dataset.id = e.id; sp.textContent = e.text;
+    sp.onclick = () => reportMode ? toggleReport(e, sp) : seekTo(e.begin);
+    if (e.p === -1) { const h = document.createElement('h1'); h.appendChild(sp); contentEl.appendChild(h); continue; }
+    if (e.p !== lastP) { para = document.createElement('p'); contentEl.appendChild(para); lastP = e.p; }
+    para.appendChild(sp);
+  }
+  reported = new Set();
+  if (!STATIC) fetch('api/reports?book=' + bk.id + '&ch=' + ch.num).then(r => r.ok ? r.json() : []).then(list => {
+    if (book !== bk || CHAPTERS[cur] !== ch) return;
+    for (const x of list) { reported.add(x.id); const el = contentEl.querySelector('[data-id="' + x.id + '"]'); if (el) el.classList.add('reported'); }
+  }).catch(() => {});
+  checkPair(ch, bk);
+}
+// The text timing and the audio must come from the same version of the chapter (after a fix, a cached old mp3 would drift).
+let pairChecked = '';
+async function checkPair(ch, bk) {
+  const key = bk.id + ':' + ch.num, want = parseFloat(contentEl.dataset.duration);
+  if (loadedNum !== ch.num || !want || !isFinite(audioEl.duration) || Math.abs(audioEl.duration - want) < 1.5 || pairChecked === key) return;
+  pairChecked = key;
+  const d = await fetch(bk.base + 'ch' + ch.num + '.json', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
+  if (!d || book !== bk || CHAPTERS[cur] !== ch) return;
+  if (Math.abs(audioEl.duration - d.duration) >= 1.5) {   // the audio is the stale half: reload it at the same position
+    const t = audioEl.currentTime, playing = !audioEl.paused;
+    audioEl.onloadedmetadata = () => { audioEl.currentTime = t; loadedNum = ch.num; };
+    loadedNum = null; audioEl.src = bk.base + 'ch' + ch.num + '.mp3?v=' + Date.now();
+    audioEl.playbackRate = parseFloat(rateEl.value);
+    if (playing) audioEl.play().catch(() => {});
+  }
+  CACHE.delete(key); showText(ch, bk, d);
+}
+
+function seekTo(sec) { audioEl.currentTime = sec + 0.01; audioEl.play().catch(() => {}); }
+function highlight() {
+  const t = audioEl.currentTime, e = entries.find(x => t >= x.begin && t <= x.end + 0.15);
+  if (!e || e.id === activeId) return;
+  const prev = activeId && contentEl.querySelector('[data-id="' + activeId + '"]'); if (prev) prev.classList.remove('active');
+  const el = contentEl.querySelector('[data-id="' + e.id + '"]');
+  if (el) { el.classList.add('active'); if (autoScroll) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  activeId = e.id;
+}
+
+// ---- report mode: listeners mark lines that were read wrong; tools/reports.py downloads them, tools/fix.py re-voices them ----
+async function toggleReport(e, sp) {
+  const ch = CHAPTERS[cur].num, has = reported.has(e.id);
+  let note = '';
+  if (!has) { note = prompt('哪裡有問題？（可留空，例如：唸錯字、斷掉、雜音）', ''); if (note === null) return; }
+  try {
+    const r = await fetch('api/reports', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ book: book.id, ch, id: e.id, text: e.text, note, remove: has }) });
+    if (!r.ok) throw r.status;
+    if (has) { reported.delete(e.id); sp.classList.remove('reported'); toast('已取消標記'); }
+    else { reported.add(e.id); sp.classList.add('reported'); toast('已標記，謝謝'); }
+  } catch (err) { toast('送出失敗，請再試一次'); }
+}
+
+// ---- lock screen / notification controls ----
+const MS = 'mediaSession' in navigator ? navigator.mediaSession : null;
+function setMediaMeta(ch) { if (MS) try { MS.metadata = new MediaMetadata({ title: ch.title, artist: book.title, album: '第 ' + ch.num + ' 章' }); } catch (e) {} }
+if (MS) {
+  const act = (n, f) => { try { MS.setActionHandler(n, f); } catch (e) {} };
+  act('play', () => audioEl.play()); act('pause', () => audioEl.pause());
+  act('seekbackward', d => audioEl.currentTime = Math.max(0, audioEl.currentTime - (d.seekOffset || 15)));
+  act('seekforward', d => audioEl.currentTime = audioEl.currentTime + (d.seekOffset || 15));
+  act('seekto', d => audioEl.currentTime = d.seekTime);
+  act('previoustrack', () => cur > 0 && loadChapter(cur - 1, true));
+  act('nexttrack', () => cur + 1 < CHAPTERS.length && loadChapter(cur + 1, true));
+}
+
+// Behind Cloudflare Access an expired login turns every request into a redirect: reload the page to log in again.
+async function checkAuth() {
+  if (STATIC) return true;
+  let r; try { r = await fetch('api/progress', { cache: 'no-store', redirect: 'manual' }); } catch (e) { return null; }
+  if (r.type !== 'opaqueredirect' && r.status !== 401 && r.status !== 403) return true;
+  if (document.visibilityState === 'visible') { toast('登入已過期，重新登入中…'); setTimeout(() => location.reload(), 800); }
+  return false;
+}
+
+// ---- events ----
+audioEl.addEventListener('timeupdate', highlight);
+audioEl.addEventListener('timeupdate', () => { if (CHAPTERS[cur] && loadedNum === CHAPTERS[cur].num) { setProgress(loadedNum, audioEl.currentTime); pushProgress(false); } });
+audioEl.addEventListener('pause', () => { if (CHAPTERS[cur] && loadedNum === CHAPTERS[cur].num) { setProgress(loadedNum, audioEl.currentTime); pushProgress(true); } });
+audioEl.addEventListener('playing', prefetch);
+audioEl.addEventListener('ended', () => cur + 1 < CHAPTERS.length && loadChapter(cur + 1, true));
+audioEl.addEventListener('error', checkAuth);
+document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' ? pushProgress(true) : prefetch());
+rateEl.onchange = () => audioEl.playbackRate = parseFloat(rateEl.value);
+chSel.onchange = () => loadChapter(parseInt(chSel.value), true);
+$('prevBtn').onclick = () => cur > 0 && loadChapter(cur - 1, true);
+$('nextBtn').onclick = () => cur + 1 < CHAPTERS.length && loadChapter(cur + 1, true);
+$('autoScrollBtn').onclick = (ev) => { autoScroll = !autoScroll; ev.target.classList.toggle('active', autoScroll); ev.target.textContent = '自動捲動：' + (autoScroll ? '開' : '關'); };
+$('themeBtn').onclick = (ev) => { const l = document.body.classList.toggle('light'); ev.target.textContent = l ? '深色' : '淺色'; store.set('ab_light', l); };
+if (store.get('ab_light', false)) { document.body.classList.add('light'); $('themeBtn').textContent = '深色'; }
+let fs = store.get('ab_fs', 18);
+const applyFs = () => { contentEl.style.fontSize = fs + 'px'; store.set('ab_fs', fs); }; applyFs();
+$('fsDown').onclick = () => { fs = Math.max(12, fs - 2); applyFs(); };
+$('fsUp').onclick = () => { fs = Math.min(36, fs + 2); applyFs(); };
+$('moreBtn').onclick = () => document.querySelector('header').classList.toggle('open');
+$('reportBtn').onclick = (ev) => {
+  reportMode = !reportMode; ev.target.classList.toggle('active', reportMode); document.body.classList.toggle('report-mode', reportMode);
+  ev.target.textContent = reportMode ? '報錯模式：開' : '報錯模式'; toast(reportMode ? '點唸錯的句子標記，再點一次取消' : '已回到一般模式');
+};
+
+async function openBook(b, autoplay) {
+  const list = await fetch(b.base + 'index.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : []).catch(() => []);
+  if (!list.length) { if (await checkAuth() !== false) toast('這本還沒有音檔'); if (book) bookSel.value = book.id; return; }
+  if (!audioEl.paused) audioEl.pause();
+  book = b; CHAPTERS = list; bookSel.value = b.id; document.title = b.title + ' · 有聲書';
+  chSel.innerHTML = ''; CHAPTERS.forEach((c, i) => chSel.add(new Option(c.title, i)));
+  const p = PROG[b.id]; let idx = p ? CHAPTERS.findIndex(c => c.num === p.num) : 0; if (idx < 0) idx = 0;
+  loadChapter(idx, autoplay, p && CHAPTERS[idx].num === p.num ? p.pos : 0);
+}
+bookSel.onchange = () => { pushProgress(true); openBook(BOOKS.find(b => b.id === bookSel.value), false); };
+
+(async () => {
+  BOOKS = await fetch('books.json', { cache: 'no-store' }).then(r => r.json()).catch(() => []);
+  if (!BOOKS.length) { contentEl.innerHTML = '<p class="empty">還沒有書。用 tools/split.py 和 tools/gen.py 生成第一本。</p>'; return; }
+  BOOKS.forEach(b => bookSel.add(new Option(b.title, b.id)));
+  try {   // merge with the server copy: per book, the newer one wins
+    const remote = await fetch('api/progress', { cache: 'no-store' }).then(r => {
+      // static hosting (GitHub Pages...): no API, so progress stays on this device and report mode is hidden
+      if (!r.ok || !(r.headers.get('content-type') || '').includes('json')) { STATIC = true; document.body.classList.add('static'); return {}; }
+      return r.json();
+    });
+    for (const [k, v] of Object.entries(remote || {})) if (v && (!PROG[k] || v.at > PROG[k].at)) PROG[k] = v;
+  } catch (e) {}
+  let pick = BOOKS.find(b => b.id === store.get('ab_book', '')) || BOOKS[0], best = 0;
+  for (const b of BOOKS) if (PROG[b.id] && PROG[b.id].at > best) { best = PROG[b.id].at; pick = b; }
+  openBook(pick, false);
+})();
+</script>
+</body>
+</html>

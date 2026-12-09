@@ -1,0 +1,8 @@
+numpy
+soundfile
+ormsgpack          # only for TTS_BACKEND=fish
+# optional, for tools/asr_scan.py (needs an NVIDIA GPU):
+# faster-whisper
+# pypinyin
+# cn2an
+# zhconv
