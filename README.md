@@ -83,6 +83,25 @@ TTS_BACKEND=fish FISH_API_KEY=... PAR=4 python tools/gen.py mybook 1-20
 
 ### 4. 網站
 
+**一鍵部署（建議）**：先登入兩個 Cloudflare 工具（各跳一次瀏覽器授權頁），再跑腳本：
+
+```bash
+npx wrangler login
+npx -y cf@latest auth login
+python tools/deploy_site.py                       # 或 --emails a@x.com,b@y.com 指定誰能登入
+```
+
+它會建好資料庫和資料表、部署網站，並用 Cloudflare Access 把**整個 Worker** 鎖在登入後面：
+不管從 workers.dev 還是之後綁的自己網域連進來都要登入，預設只有你的 Cloudflare 帳號 email 能進。
+可以重複執行，已經建好的會沿用。**不需要買網域**，網址是 `https://audiobook.<你的子網域>.workers.dev`。
+
+這個腳本也適合交給 AI 助手代跑：登入那兩步要你本人在瀏覽器按授權，其他它都能自己完成。
+
+第一次用 Access 的帳號要先有 Zero Trust 組織：打開 https://one.dash.cloudflare.com ，取一個團隊名稱、選 Free 方案，
+再重跑腳本。之後要加人，到 Zero Trust → Access → Applications 編輯名單。
+
+<details><summary>手動部署</summary>
+
 ```bash
 cd site
 cp wrangler.example.jsonc wrangler.jsonc
@@ -91,14 +110,12 @@ npx wrangler d1 migrations apply audiobook --remote
 npx wrangler deploy
 ```
 
-**不需要買網域。** 部署後網址是 `https://audiobook.<你的子網域>.workers.dev`。部署完**馬上**開登入保護：
-Cloudflare 後台 → Workers & Pages → audiobook → Settings → Domains & Routes → `workers.dev` 那一列按 **Enable Cloudflare Access**，
-再按 Manage Cloudflare Access 填入可以登入的 email。沒開之前，知道網址的人都看得到。
+部署完**馬上**開登入保護：Cloudflare 後台 → Workers & Pages → audiobook → 設定裡的 Access，
+選「保護整個 Worker」並填可以登入的 email。沒開之前，知道網址的人都看得到。
 
-有自己的網域的話：在 `wrangler.jsonc` 加 `routes`，替那個網域設定 Access，並把 `workers_dev` 改成 `false`
-（不然 workers.dev 網址會成為沒有保護的後門）。
+</details>
 
-**請一定要開 [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/applications/)**（Zero Trust 免費方案 50 人內免費，workers.dev 網址也能開，見上面）：
+**請一定要開 [Cloudflare Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/)**（Zero Trust 免費方案 50 人內免費）：
 - 有聲書不要公開散布（版權，見下方）。
 - 每個人的收聽進度是靠 Access 的登入信箱分開的；沒有 Access 時所有人共用同一份進度。
 

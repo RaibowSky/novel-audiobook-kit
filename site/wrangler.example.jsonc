@@ -1,4 +1,4 @@
-// Copy to wrangler.jsonc, then:
+// Easiest: python tools/deploy_site.py (does all of this, plus the login wall). By hand: copy to wrangler.jsonc, then:
 //   npx wrangler d1 create audiobook                      -> paste the database_id below
 //   npx wrangler d1 migrations apply audiobook --remote
 //   npx wrangler deploy
@@ -8,9 +8,9 @@
   "main": "src/index.js",
   "compatibility_date": "2026-11-01",
   // No domain needed: the site is served at https://audiobook.<your-subdomain>.workers.dev
-  // Right after the first deploy, turn on Cloudflare Access for it (dashboard > Workers & Pages > audiobook >
-  // Settings > Domains & Routes > workers.dev > Enable Cloudflare Access). Until then anyone with the URL can open it.
-  // With your own domain instead: add "routes" below, protect that domain with Access, and set workers_dev to false.
+  // tools/deploy_site.py puts Cloudflare Access (login) on the whole Worker, so every URL it answers on is protected.
+  // Deploying by hand? Turn Access on right away (dashboard > Workers & Pages > audiobook > Access); until then
+  // anyone with the URL can open it.
   "workers_dev": true,
   "preview_urls": false,
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/media/*"] },
