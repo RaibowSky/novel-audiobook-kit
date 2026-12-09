@@ -103,6 +103,14 @@ python tools/deploy_site.py                       # 或 --emails a@x.com,b@y.com
 第一次用 Access 的帳號要先有 Zero Trust 組織：打開 https://one.dash.cloudflare.com ，取一個團隊名稱、選 Free 方案，
 再重跑腳本。之後要加人，到 Zero Trust → Access → Applications 編輯名單。
 
+**順序沒有規定**：可以先生成書再部署，也可以先部署（裡面只有範例書）把登入設好，之後再加書。
+書的音檔和文字都是網站的一部分（`site/public/media/<書>/`），所以**每次生成新書或新章節、修完句子後，都要再部署一次**，
+直接重跑 `python tools/deploy_site.py` 就好：它會沿用既有設定，只上傳有變動的檔案，最後再確認一次網站仍需要登入。
+不想放範例書的話，把 `site/public/books.json` 裡的 `demo` 那筆和 `site/public/media/demo/` 刪掉。
+
+容量：每個檔案上限 25 MiB（`gen.py` 會自動降低位元率），每次部署的檔案數有上限（免費方案 2 萬個，每章 2 個檔）。
+書多到超過時，要把音檔改放 R2 儲存空間。
+
 <details><summary>手動部署</summary>
 
 ```bash
