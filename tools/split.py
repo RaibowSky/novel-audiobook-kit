@@ -11,7 +11,7 @@ opts = dict(a[2:].split('=', 1) for a in sys.argv[1:] if a.startswith('--') and 
 if len(args) != 2: sys.exit(__doc__ or 'usage: split.py BOOK_ID novel.txt [--title=...] [--pattern=...]')
 book, src = args
 if not re.fullmatch(r'[a-z0-9]{1,20}', book): sys.exit('BOOK_ID: 1-20 lowercase letters or digits')
-PAT = opts.get('pattern', r'^\s*(第\s*[0-9零一二三四五六七八九十百千两]+\s*[章回节][^\n]*|Chapter\s+\d+[^\n]*)\s*$')
+PAT = opts.get('pattern', r'^\s*#*\s*(第\s*[0-9０-９零〇一二三四五六七八九十百千兩两]+\s*[章回節节][^\n]*|Chapter\s+\d+[^\n]*)\s*$')
 
 raw = open(src, 'rb').read()
 for enc in ('utf-8-sig', 'gb18030', 'big5'):

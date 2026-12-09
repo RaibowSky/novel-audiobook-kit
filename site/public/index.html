@@ -139,9 +139,9 @@ async function loadChapter(idx, autoplay = false, startAt = 0) {
   const ch = CHAPTERS[idx], bk = book, cached = CACHE.get(bk.id + ':' + ch.num);
   setProgress(ch.num, startAt); pushProgress(true);
   loadedNum = null;
-  audioEl.onloadedmetadata = () => { if (startAt) audioEl.currentTime = startAt; loadedNum = ch.num; checkPair(ch, bk); };
+  audioEl.onloadedmetadata = () => { applyRate(); if (startAt) audioEl.currentTime = startAt; loadedNum = ch.num; checkPair(ch, bk); };
   audioEl.src = cached && cached.url ? cached.url : chUrl(bk, ch, 'mp3');   // start audio first (iOS background play)
-  audioEl.playbackRate = parseFloat(rateEl.value);
+  applyRate();
   if (autoplay) audioEl.play().catch(() => {});
   setMediaMeta(ch);
   await showText(ch, bk, cached && cached.data);
@@ -182,9 +182,9 @@ async function checkPair(ch, bk) {
   if (!d || book !== bk || CHAPTERS[cur] !== ch) return;
   if (Math.abs(audioEl.duration - d.duration) >= 1.5) {   // the audio is the stale half: reload it at the same position
     const t = audioEl.currentTime, playing = !audioEl.paused;
-    audioEl.onloadedmetadata = () => { audioEl.currentTime = t; loadedNum = ch.num; };
+    audioEl.onloadedmetadata = () => { applyRate(); audioEl.currentTime = t; loadedNum = ch.num; };
     loadedNum = null; audioEl.src = bk.base + 'ch' + ch.num + '.mp3?v=' + Date.now();
-    audioEl.playbackRate = parseFloat(rateEl.value);
+    applyRate();
     if (playing) audioEl.play().catch(() => {});
   }
   CACHE.delete(key); showText(ch, bk, d);
@@ -243,7 +243,9 @@ audioEl.addEventListener('playing', prefetch);
 audioEl.addEventListener('ended', () => cur + 1 < CHAPTERS.length && loadChapter(cur + 1, true));
 audioEl.addEventListener('error', checkAuth);
 document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' ? pushProgress(true) : prefetch());
-rateEl.onchange = () => audioEl.playbackRate = parseFloat(rateEl.value);
+// iOS Safari resets playbackRate when a new source loads: set the default too, and again after metadata
+function applyRate() { audioEl.defaultPlaybackRate = audioEl.playbackRate = parseFloat(rateEl.value); }
+rateEl.onchange = applyRate;
 chSel.onchange = () => loadChapter(parseInt(chSel.value), true);
 $('prevBtn').onclick = () => cur > 0 && loadChapter(cur - 1, true);
 $('nextBtn').onclick = () => cur + 1 < CHAPTERS.length && loadChapter(cur + 1, true);
@@ -278,7 +280,8 @@ bookSel.onchange = () => { pushProgress(true); openBook(BOOKS.find(b => b.id ===
   try {   // merge with the server copy: per book, the newer one wins
     const remote = await fetch('api/progress', { cache: 'no-store' }).then(r => {
       // static hosting (GitHub Pages...): no API, so progress stays on this device and report mode is hidden
-      if (!r.ok || !(r.headers.get('content-type') || '').includes('json')) { STATIC = true; document.body.classList.add('static'); return {}; }
+      if (r.status === 404) { STATIC = true; document.body.classList.add('static'); return {}; }
+      if (!r.ok || !(r.headers.get('content-type') || '').includes('json')) { checkAuth(); return {}; }   // login expired or a server error: not static
       return r.json();
     });
     for (const [k, v] of Object.entries(remote || {})) if (v && (!PROG[k] || v.at > PROG[k].at)) PROG[k] = v;

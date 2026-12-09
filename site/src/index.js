@@ -45,13 +45,14 @@ export default {
       if (!env.DB) return J({ error: "no database bound" }, 500);
       if (request.method === "GET") {
         const book = url.searchParams.get("book"), ch = Number(url.searchParams.get("ch"));
-        if (!okBook(book) || !ch) return J({ error: "bad" }, 400);
+        if (!okBook(book) || !Number.isInteger(ch) || ch < 1) return J({ error: "bad" }, 400);
         return J((await env.DB.prepare("SELECT id, note FROM reports WHERE book = ? AND ch = ?").bind(book, ch).all()).results);
       }
       if (request.method === "POST") {
         const b = await request.json().catch(() => null);
-        if (!b || !okBook(b.book) || !b.ch || !b.id) return J({ error: "bad" }, 400);
-        const ch = Number(b.ch), id = String(b.id).slice(0, 40);
+        const ch = Number(b && b.ch);
+        if (!b || !okBook(b.book) || !Number.isInteger(ch) || ch < 1 || !b.id) return J({ error: "bad" }, 400);
+        const id = String(b.id).slice(0, 40);
         if (b.remove) {
           await env.DB.prepare("DELETE FROM reports WHERE book = ? AND ch = ? AND id = ?").bind(b.book, ch, id).run();
           return J({ ok: true, removed: true });
@@ -69,7 +70,7 @@ export default {
     const h = new Headers(res.headers);
     h.set("Accept-Ranges", "bytes");
     if (url.pathname.endsWith("index.json") || url.pathname.endsWith("books.json")) h.set("Cache-Control", "no-cache");
-    if (!range || res.status !== 200) return new Response(res.body, { status: res.status, headers: h });
+    if (!range || res.status !== 200 || request.method === "HEAD") return new Response(res.body, { status: res.status, headers: h });
     const buf = await res.arrayBuffer();
     const r = parseRange(range, buf.byteLength);
     if (!r) return new Response(buf, { status: 200, headers: h });

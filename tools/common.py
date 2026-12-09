@@ -84,7 +84,7 @@ def trim(y, th=-50, pre=0.12, post=0.10):
     idx = np.where(np.abs(y) > 10 ** (th / 20))[0]
     if len(idx) == 0: return y
     a = max(0, idx[0] - int(SR * pre)); b = min(len(y), idx[-1] + int(SR * post)); y = y[a:b].copy()
-    fo = int(SR * .03); y[-fo:] *= np.linspace(1, 0, fo); return y
+    fo = min(len(y), int(SR * .03)); y[-fo:] *= np.linspace(1, 0, fo); return y
 
 def gap_after(E, k):
     """Silence after line k: longer after the title, medium between paragraphs, short inside one."""
@@ -132,4 +132,5 @@ def register_book(book, title):
     books = json.load(open(p, encoding='utf-8')) if os.path.exists(p) else []
     if not any(b['id'] == book for b in books):
         books.append({'id': book, 'title': title, 'base': f'media/{book}/'})
+        os.makedirs(SITE, exist_ok=True)
         json.dump(books, open(p, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)

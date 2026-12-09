@@ -41,7 +41,7 @@ if todo:
     for ch in todo:
         d = json.load(open(f'{media_dir(book)}/ch{ch}.json', encoding='utf-8'))
         a = np.frombuffer(subprocess.run(['ffmpeg', '-v', 'error', '-i', f'{media_dir(book)}/ch{ch}.mp3', '-f', 'f32le', '-ac', '1', '-ar', '16000', '-'],
-                                         capture_output=True).stdout, np.float32)
+                                         capture_output=True, check=True).stdout, np.float32)
         segs, _ = m.transcribe(a, language='zh', batch_size=16, word_timestamps=True)
         W = [(w.start, w.end, w.word) for s in segs for w in (s.words or [])]
         subs = []
@@ -64,6 +64,7 @@ if todo:
 
 def norm(p):   # syllable differences Whisper itself gets wrong all the time
     p = re.sub(r'ing$', 'in', p); p = re.sub(r'eng$', 'en', p); p = re.sub(r'^([zcs])h', r'\1', p); return re.sub(r'^n', 'l', p)
+if not os.path.exists(out): sys.exit('no chapters with audio to scan')
 bad = collections.Counter(); ex = collections.defaultdict(list)
 for l in open(out, encoding='utf-8'):
     d = json.loads(l)

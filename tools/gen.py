@@ -11,6 +11,7 @@
 #   default voice is NOT fixed: Fish picks a different speaker on every request. To keep one voice, pick a line
 #   you like from work/BOOK/raw/ and save it as work/BOOK/voice.wav with its text in voice.txt: it is then used
 #   as the reference automatically (python tools/gen.py BOOK --lock-voice CH:ID does that for you).
+# S2_DIR = the server's folder (default ~/s2) when gen.py runs on the same machine as the sglang server.
 # PAR = parallel requests (default 4; a 24 GB GPU running S2 handles ~16).
 # Lines already generated are kept (work/BOOK/raw/chN/*.wav); delete a file to regenerate that line.
 import os, re, sys, io, json, time, wave, base64, shutil, threading, subprocess, urllib.request, urllib.error
@@ -38,7 +39,7 @@ def call(text, seed):
         if not REF_WAV: sys.exit('the sglang backend needs REF_WAV/REF_TEXT (a path the server can read)')
         body = {'model': 'fishaudio/s2-pro', 'input': text, 'response_format': 'wav', 'seed': seed,
                 'references': [{'audio_path': REF_WAV, 'text': REF_TEXT}], 'max_new_tokens': max(256, min(1024, 12 * len(text) + 120))}
-        return to_wav(post(os.environ.get('TTS_URL', 'http://localhost:8000') + '/v1/audio/speech', json.dumps(body).encode(), {'content-type': 'application/json'}, 900))
+        return to_wav(post(os.environ.get('TTS_URL', 'http://localhost:8000').rstrip('/') + '/v1/audio/speech', json.dumps(body).encode(), {'content-type': 'application/json'}, 900))
     if BACKEND == 'fish':
         import ormsgpack   # pip install ormsgpack
         body = {'text': text, 'format': 'wav', 'sample_rate': SR, 'normalize': True}
@@ -53,12 +54,13 @@ def call(text, seed):
     sys.exit('TTS_BACKEND must be sglang, fish or openai')
 
 lock = threading.Lock()
-def job(book, ch, i, e, out, fixes):
+SEEDS = [42, 7, 1234, 99, 5]
+def job(book, ch, i, e, out, fixes, seeds=None):
     f = f'{out}/{i:03d}_{e["id"]}.wav'
     if os.path.exists(f): return
     txt = apply_fixes(e.get('tts') or e['text'], fixes)
     data = silence() if is_pause(txt) else None
-    for attempt, seed in enumerate([42, 7, 1234, 99, 5]):
+    for attempt, seed in enumerate(seeds or SEEDS):
         if data: break
         try:
             b = call(txt, seed); w = wave.open(io.BytesIO(b)); dur = w.getnframes() / w.getframerate()
@@ -77,7 +79,10 @@ def use_book_voice(book):
     v = os.path.join(WORK, book, 'voice.wav')
     if not REF_WAV and os.path.exists(v):
         REF_WAV, REF_TEXT = v, open(v[:-4] + '.txt', encoding='utf-8').read().strip()
-        print('voice:', v, flush=True)
+        if BACKEND == 'sglang':   # the server only reads files under its own folder (run_s2_server.sh WORKDIR)
+            d = os.path.join(os.path.expanduser(os.environ.get('S2_DIR', '~/s2')), 'voices'); os.makedirs(d, exist_ok=True)
+            REF_WAV = os.path.join(d, book + '.wav'); shutil.copy2(v, REF_WAV)
+        print('voice:', REF_WAV, flush=True)
 
 if __name__ == '__main__':
     book = sys.argv[1]

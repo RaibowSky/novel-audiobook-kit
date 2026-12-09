@@ -40,7 +40,7 @@ novel.txt ──split.py──▶ 每章的句子表 (work/<書>/tags/chN.json)
 python tools/split.py mybook novel.txt --title=書名
 ```
 
-`mybook` 是書的代號（小寫英數字，最多 20 字）。預設用「第N章 / 第N回 / Chapter N」切章，
+`mybook` 是書的代號（小寫英數字，最多 20 字）。預設用「第N章 / 第N回 / 第N節 / Chapter N」切章（前面可以有 Markdown 的 `#`），
 格式不同就加 `--pattern=正規表示式`。每個非空行是一段，標題是 `p = -1`。
 
 ### 2. 加情緒標記（選用）
@@ -76,6 +76,7 @@ TTS_BACKEND=fish FISH_API_KEY=... PAR=4 python tools/gen.py mybook 1-20
   rm -r work/mybook/raw && python tools/gen.py mybook
   ```
   之後 `gen.py` 和 `fix.py` 都會自動用這個聲音。範例書就是這樣做的。
+  用 sglang 時會自動複製到伺服器資料夾的 `voices/`（預設 `~/s2`，不同的話設 `S2_DIR`）。
 - 已經生成的句子會保留在 `work/mybook/raw/chN/`，中斷了重跑只會補缺的。刪掉某句的 wav 再跑，就只重生那句。
 - 生成失敗三次以上的句子會放 0.6 秒靜音，並記在 `work/mybook/silenced.txt`。
 - 超過 24 MiB 的章節會自動降低位元率（Cloudflare 靜態檔案單檔上限 25 MiB）。
@@ -89,6 +90,8 @@ npx wrangler d1 create audiobook          # 把印出來的 database_id 貼進 w
 npx wrangler d1 migrations apply audiobook --remote
 npx wrangler deploy
 ```
+
+部署前在 `wrangler.jsonc` 的 `routes` 填上自己的網域。範例設定預設關閉 `*.workers.dev` 網址，因為那個網址不在 Access 保護內。
 
 **請把網站放在 [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/applications/) 後面**（Zero Trust 免費方案 50 人內免費）：
 - 有聲書不要公開散布（版權，見下方）。
@@ -127,7 +130,7 @@ npx wrangler dev
 
 ```bash
 python tools/reports.py mybook reports_mybook.json     # 從 D1 下載標記
-python tools/fix.py mybook --ids reports_mybook.json    # 只重生這些句子（換一個 seed 再唸一次）並拼回
+python tools/fix.py mybook --ids reports_mybook.json    # 只重生這些句子（隨機換 seed 再唸一次）並拼回
 python tools/reports.py --clear mybook                  # 修完清掉標記
 npx wrangler deploy                                     # 在 site/ 裡
 ```

@@ -3,7 +3,7 @@
 #   python tools/fix.py BOOK_ID --ids reports.json        lines listed in a reports export (see reports.py)
 #   python tools/fix.py BOOK_ID --ids 3:s12,3:s40         chapter:id pairs
 # The new takes go to work/BOOK/raw/chN/ (replacing the old take of that line); the old mp3/json are kept in work/BOOK/backup/.
-import os, sys, json, shutil
+import os, sys, json, shutil, random
 import concurrent.futures as cf
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import load_entries, parse_chapters, raw_dir, media_dir, read_mono, trim, decode_mp3, write_chapter, load_fixes, WORK, SR
@@ -33,7 +33,7 @@ for ch, ids in sorted(targets.items()):
         f = f'{out}/{k:03d}_{E[k]["id"]}.wav'
         if os.path.exists(f): os.replace(f, f + '.old')   # gen.job skips existing files
     with cf.ThreadPoolExecutor(gen.PAR) as ex:
-        for fu in cf.as_completed([ex.submit(gen.job, book, ch, k, E[k], out, fixes) for k in fix]): fu.result()
+        for fu in cf.as_completed([ex.submit(gen.job, book, ch, k, E[k], out, fixes, random.sample(range(1, 100000), 5)) for k in fix]): fu.result()
     for x in ('mp3', 'json'):
         if not os.path.exists(f'{bak}/ch{ch}.{x}'): shutil.copy2(f'{md}/ch{ch}.{x}', f'{bak}/ch{ch}.{x}')
     y0 = decode_mp3(f'{md}/ch{ch}.mp3')
