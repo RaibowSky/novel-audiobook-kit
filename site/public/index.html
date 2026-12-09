@@ -18,7 +18,7 @@
   button.danger.active { border-color:#ef4444; color:#ef4444; }
   label.small { font-size:13px; color:var(--muted); }
   audio { width:100%; height:38px; }
-  main { max-width:760px; margin:0 auto; padding:20px 18px 80px; font-size:18px; }
+  main { max-width:760px; margin:0 auto; padding:20px 18px 110px; font-size:18px; }
   h1 { font-size:1.35em; margin:0 0 18px; padding-bottom:8px; border-bottom:1px solid var(--border); }
   p { margin:0 0 14px; text-indent:2em; }
   .sent { cursor:pointer; border-radius:4px; padding:1px 2px; transition:background-color .15s ease; }
@@ -27,7 +27,13 @@
   .sent.reported { text-decoration:underline wavy #ef4444; text-underline-offset:4px; }
   body.report-mode .sent { cursor:crosshair; }
   body.report-mode .sent:hover { background:rgba(239,68,68,.15); }
-  #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:var(--card); color:var(--text); border:1px solid var(--border);
+  /* thumb-reach controls at the bottom of the screen */
+  #dock { position:fixed; left:0; right:0; bottom:0; z-index:10; background:var(--card); border-top:1px solid var(--border);
+          padding:8px 12px calc(8px + env(safe-area-inset-bottom)); display:flex; justify-content:center; gap:12px; }
+  #dock button { flex:1; max-width:220px; padding:12px 0; font-size:17px; border-radius:10px; }
+  #dock button:disabled { opacity:.4; cursor:default; }
+  #dock #playBtn { border-color:var(--accent); color:var(--accent); font-weight:600; }
+  #toast { position:fixed; left:50%; bottom:calc(80px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:var(--card); color:var(--text); border:1px solid var(--border);
            border-radius:8px; padding:8px 14px; font-size:14px; z-index:50; opacity:0; pointer-events:none; transition:opacity .2s; }
   #toast.show { opacity:1; }
   .empty { color:var(--muted); text-indent:0; }
@@ -43,7 +49,7 @@
     #moreBtn { display:inline-block; }
     #tools { display:none; }
     header.open #tools { display:flex; }
-    main { padding:14px 14px 80px; }
+    main { padding:14px 14px 110px; }
   }
 </style>
 </head>
@@ -73,6 +79,10 @@
   <audio id="audio" controls preload="metadata"></audio>
 </header>
 <main id="content"><p class="empty">載入中…</p></main>
+<nav id="dock">
+  <button id="playBtn" aria-label="播放">▶ 播放</button>
+  <button id="dockNextBtn" aria-label="下一章">下一章 ›</button>
+</nav>
 <div id="toast"></div>
 
 <script>
@@ -136,6 +146,7 @@ async function prefetch() {
 // ---- chapters ----
 async function loadChapter(idx, autoplay = false, startAt = 0) {
   cur = idx; activeId = null; chSel.value = idx;
+  $('dockNextBtn').disabled = idx + 1 >= CHAPTERS.length;
   const ch = CHAPTERS[idx], bk = book, cached = CACHE.get(bk.id + ':' + ch.num);
   setProgress(ch.num, startAt); pushProgress(true);
   loadedNum = null;
@@ -248,7 +259,10 @@ function applyRate() { audioEl.defaultPlaybackRate = audioEl.playbackRate = pars
 rateEl.onchange = applyRate;
 chSel.onchange = () => loadChapter(parseInt(chSel.value), true);
 $('prevBtn').onclick = () => cur > 0 && loadChapter(cur - 1, true);
-$('nextBtn').onclick = () => cur + 1 < CHAPTERS.length && loadChapter(cur + 1, true);
+$('nextBtn').onclick = $('dockNextBtn').onclick = () => cur + 1 < CHAPTERS.length && loadChapter(cur + 1, true);
+$('playBtn').onclick = () => { if (!audioEl.src) return; audioEl.paused ? audioEl.play().catch(() => {}) : audioEl.pause(); };
+const syncPlayBtn = () => { const p = !audioEl.paused; $('playBtn').textContent = p ? '❚❚ 暫停' : '▶ 播放'; $('playBtn').setAttribute('aria-label', p ? '暫停' : '播放'); };
+['play', 'pause', 'ended', 'emptied'].forEach(ev => audioEl.addEventListener(ev, syncPlayBtn));
 $('autoScrollBtn').onclick = (ev) => { autoScroll = !autoScroll; ev.target.classList.toggle('active', autoScroll); ev.target.textContent = '自動捲動：' + (autoScroll ? '開' : '關'); };
 $('themeBtn').onclick = (ev) => { const l = document.body.classList.toggle('light'); ev.target.textContent = l ? '深色' : '淺色'; store.set('ab_light', l); };
 if (store.get('ab_light', false)) { document.body.classList.add('light'); $('themeBtn').textContent = '深色'; }
