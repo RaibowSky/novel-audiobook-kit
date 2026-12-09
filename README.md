@@ -5,6 +5,8 @@
 
 適合長篇連載（上千章）：每句單獨生成，任何一句都能單獨重做，不必整章重來。
 
+**線上範例：https://raibowsky.github.io/novel-audiobook-kit/** （GitHub Pages 純靜態模式）
+
 範例：`site/public/media/demo/` 是一篇原創短篇《燈塔郵差》，用 Fish Audio S3 的預設聲音生成，
 `npx wrangler dev` 打開就能聽（見「本機預覽」）。
 
