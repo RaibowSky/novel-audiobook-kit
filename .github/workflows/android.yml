@@ -1,0 +1,18 @@
+# Builds the Android app (android/) as a debug APK; download it from the run page (artifact "app-debug").
+name: android
+on:
+  push: { branches: [main], paths: ["android/**", ".github/workflows/android.yml"] }
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17", cache: gradle }
+      - uses: android-actions/setup-android@v3
+      - run: chmod +x gradlew && ./gradlew --no-daemon :app:assembleDebug
+        working-directory: android
+      - uses: actions/upload-artifact@v4
+        with: { name: app-debug, path: android/app/build/outputs/apk/debug/app-debug.apk, retention-days: 30 }

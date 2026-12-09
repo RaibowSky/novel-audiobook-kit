@@ -138,9 +138,8 @@ npx wrangler deploy
 > （Samsung 等手機的省電機制會在章節之間那一瞬間把背景的瀏覽器凍住；預先下載的章節播完後，網路也要等回到前景才會恢復）。
 > 這是瀏覽器的限制，網頁本身沒辦法完全解決。
 > - 要連續聽很多章：讓網頁留在前景、螢幕開著（可以調暗），或用 iPhone Safari（表現較好，但也不保證）。
-> - 想長時間關螢幕聽：需要原生 App（用系統的前景媒體服務播放，不會被凍住）。本專案目前沒有附 App；
->   要自己做的話，App 只需讀 `books.json`、`media/<書>/index.json`、`chN.json`、`chN.mp3`（格式見下方），
->   再接上同一套 `/api/progress` 進度同步即可。
+> - 想長時間關螢幕聽：用 [Android App](android/)（系統的前景媒體服務播放，不會被凍住；進度和網頁版互通）。
+>   iPhone 目前沒有 App。
 
 ### 只想要一個網頁：GitHub Pages（免費、不用 Cloudflare）
 

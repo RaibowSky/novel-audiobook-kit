@@ -1,6 +1,7 @@
 // Audiobook site on Cloudflare Workers: the player and audio are static assets; this Worker adds
 //   /api/progress  per-listener reading position (synced across devices)
 //   /api/reports   lines a listener marked as wrong (report mode in the player)
+//   /app-login     hands the Access login to the Android app (android/) after it signs in through Chrome
 // plus HTTP Range support for the mp3 files (needed for seeking on iOS).
 // Who is listening comes from Cloudflare Access (cf-access-authenticated-user-email). Without Access everyone
 // shares one progress record ("guest"): put the site behind Access if more than one person uses it.
@@ -13,12 +14,30 @@ function parseRange(h, size) {
   return start <= end && start < size ? { start, end } : "bad";
 }
 const okBook = (b) => /^[a-z0-9]{1,20}$/.test(String(b || ""));
+// must match applicationId in android/app/build.gradle.kts if you rename the app
+const APP_SCHEME = "io.github.raibowsky.audiobookkit";
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
     const who = (request.headers.get("cf-access-authenticated-user-email") || "guest").toLowerCase();
+
+    // Android app login through Chrome: Access has already let this request in; pass its login cookie back to the
+    // app with a deep link. The app only accepts it with the random state it sent (so nobody can push their login on it).
+    if (url.pathname === "/app-login") {
+      const T = (t, st) => new Response(t, { status: st, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+      const state = url.searchParams.get("state") || "";
+      if (!/^[A-Za-z0-9_-]{16,64}$/.test(state)) return T("請從 App 裡的「用 Chrome 登入」開啟這一頁。", 400);
+      const m = /(?:^|;\s*)CF_Authorization=([^;]+)/.exec(request.headers.get("cookie") || "");
+      if (!m) return T("這個網站沒有開 Cloudflare Access，不需要登入：回到 App 直接使用即可。", 400);
+      const link = APP_SCHEME + "://login#token=" + encodeURIComponent(m[1]) + "&state=" + state;
+      const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>回到 App</title><body style="font-family:sans-serif;text-align:center;padding:48px 16px;background:#111;color:#ddd">
+<p>登入完成</p><p><a id="go" href="${link}" style="display:inline-block;padding:14px 28px;border-radius:24px;background:#e0a064;color:#111;text-decoration:none;font-size:18px">回到 App</a></p>
+<script>setTimeout(function(){location.href=document.getElementById('go').href},300)</script>`;
+      return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer" } });
+    }
 
     if (url.pathname === "/api/progress") {
       if (!env.DB) return J({});
