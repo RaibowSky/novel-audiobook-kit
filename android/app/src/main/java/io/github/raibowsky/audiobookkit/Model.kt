@@ -295,16 +295,50 @@ object Model {
         setProgress(b.id, chapter.num, startAt)
         push(b.id)
 
-        val local = Store.downloadFile(b.id, chapter.num, "mp3")
-        val uri = if (local.exists()) Uri.fromFile(local) else Uri.parse(Api.url(b.base + "ch${chapter.num}.mp3"))
-        val art = Store.coverFile(b.id).takeIf { it.exists() }?.let { runCatching { it.readBytes() }.getOrNull() }
-        Playback.load(uri, startAt, autoplay, display(chapter.title), display(b.title), chapter.duration, art)
+        loadAudio(b, chapter, startAt, autoplay)
 
         textJob?.cancel()
         switching = swap != null
         textJob = scope.launch {
             try { if (swap != null) swapText(b, chapter, startAt, swap) else loadText(b, chapter, startAt, false) } finally { switching = false }
         }
+    }
+
+    private fun loadAudio(b: Book, chapter: ChapterMeta, startAt: Double, autoplay: Boolean) {
+        val local = Store.downloadFile(b.id, chapter.num, "mp3")
+        val uri = if (local.exists()) Uri.fromFile(local) else Uri.parse(Api.url(b.base + "ch${chapter.num}.mp3"))
+        val art = Store.coverFile(b.id).takeIf { it.exists() }?.let { runCatching { it.readBytes() }.getOrNull() }
+        Playback.load(uri, startAt, autoplay, display(chapter.title), display(b.title), chapter.duration, art)
+    }
+
+    /** ✕：結束聽書（不只是暫停）：記下位置、卸掉音檔，通知列和鎖定畫面的播放器就會消失，只剩閱讀 */
+    fun endListening() {
+        val b = book ?: return
+        val chapter = currentChapter ?: return
+        val pos = pendingReadSeek ?: Playback.position
+        setProgress(b.id, chapter.num, pos)
+        push(b.id)
+        val length = Playback.duration
+        Playback.stop()
+        Playback.position = pos; Playback.duration = length   // 進度條停在原處
+        pendingReadSeek = pos   // 之後存進度、按播放，都從這裡算
+        activeEntryId = null
+    }
+
+    /** 進度條拖動：結束聽書後沒有音檔，先記下位置，按播放時從這裡開始 */
+    fun seek(seconds: Double) {
+        if (Playback.hasItem) Playback.seek(seconds)
+        else { pendingReadSeek = seconds; Playback.position = seconds }
+    }
+
+    /** 結束聽書之後再播：重新載入這一章的音檔，從指定位置開始 */
+    private fun resumeAt(seconds: Double): Boolean {
+        if (Playback.hasItem) return false
+        val b = book ?: return true
+        val chapter = currentChapter ?: return true
+        pendingReadSeek = null
+        loadAudio(b, chapter, seconds, true)
+        return true
     }
 
     private suspend fun swapText(b: Book, chapter: ChapterMeta, startAt: Double, swap: Swap) {
@@ -477,6 +511,7 @@ object Model {
             if (hasPrevious) loadChapter(chapterIndex - 1, entry.begin + 0.01, true)
             return
         }
+        if (resumeAt(entry.begin + 0.01)) return
         pendingReadSeek = null
         Playback.seek(entry.begin + 0.01)
         Playback.play()
@@ -508,6 +543,7 @@ object Model {
     }
 
     fun togglePlay(forcePlay: Boolean = false) {
+        if (resumeAt(pendingReadSeek ?: progress[book?.id]?.pos ?: 0.0)) return   // 按過 ✕：重新載入音檔
         if (Playback.exo.playWhenReady && Playback.exo.playbackState != androidx.media3.common.Player.STATE_ENDED) {
             if (!forcePlay) Playback.pause()
             return
@@ -518,6 +554,7 @@ object Model {
     }
 
     fun playFrom(paragraph: Paragraph) {
+        if (resumeAt(paragraph.begin + 0.01)) return
         pendingReadSeek = null
         Playback.seek(paragraph.begin + 0.01)
         Playback.play()

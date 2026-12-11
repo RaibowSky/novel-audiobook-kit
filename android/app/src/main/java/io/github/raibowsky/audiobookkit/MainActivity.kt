@@ -36,6 +36,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
@@ -242,7 +243,7 @@ fun LibraryScreen(onOpen: (Book) -> Unit, onSettings: () -> Unit) {
 fun MiniPlayerBar() {
     val book = Model.book
     val chapter = Model.currentChapter
-    if (book == null || chapter == null) {
+    if (book == null || chapter == null || !Playback.hasItem) {   // 按 ✕ 結束聽書後就收起來
         Spacer(Modifier.navigationBarsPadding())
         return
     }
@@ -256,6 +257,7 @@ fun MiniPlayerBar() {
             }
             IconButton(onClick = { Model.togglePlay() }) { Icon(if (Playback.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, "播放") }
             IconButton(onClick = { Model.nextChapter() }, enabled = Model.hasNext) { Icon(Icons.Default.SkipNext, "下一章") }
+            IconButton(onClick = { Model.endListening() }) { Icon(Icons.Default.Close, "結束播放") }
         }
     }
 }

@@ -124,7 +124,7 @@ object Playback {
         exo.seekTo((target * 1000).toLong())
     }
     fun skip(delta: Double) = seek(position + delta)
-    fun stop() { exo.stop(); exo.clearMediaItems(); hasItem = false; isPlaying = false; position = 0.0 }
+    fun stop() { exo.playWhenReady = false; exo.stop(); exo.clearMediaItems(); hasItem = false; isPlaying = false; position = 0.0 }
 
     fun setRate(rate: Float) {
         Prefs.rate = rate

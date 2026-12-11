@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -482,9 +483,12 @@ private fun PlayStrip(theme: ReaderTheme) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(formatTime((dragging ?: Playback.position.toFloat()).toDouble()), fontSize = 11.sp, color = theme.fg.copy(alpha = 0.7f), modifier = Modifier.width(40.dp))
         Slider(value = dragging ?: Playback.position.toFloat(), onValueChange = { dragging = it },
-            onValueChangeFinished = { dragging?.let { Playback.seek(it.toDouble()) }; dragging = null },
+            onValueChangeFinished = { dragging?.let { Model.seek(it.toDouble()) }; dragging = null },
             valueRange = 0f..Playback.duration.toFloat().coerceAtLeast(1f), modifier = Modifier.weight(1f))
         Text(formatTime(Playback.duration), fontSize = 11.sp, color = theme.fg.copy(alpha = 0.7f), modifier = Modifier.width(40.dp).padding(start = 6.dp))
+        if (Playback.hasItem) IconButton(onClick = { Model.endListening() }, modifier = Modifier.size(36.dp)) {
+            Icon(Icons.Default.Close, "結束播放", tint = theme.fg.copy(alpha = 0.7f))
+        }
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Box {
