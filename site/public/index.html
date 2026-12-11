@@ -32,6 +32,11 @@
           padding:8px 12px calc(8px + env(safe-area-inset-bottom)); display:flex; justify-content:center; gap:12px; }
   #dock button { flex:1; max-width:220px; padding:12px 0; font-size:17px; border-radius:10px; }
   #dock button:disabled { opacity:.4; cursor:default; }
+  #dock #closeBtn { flex:0 0 52px; font-size:20px; color:var(--muted); }
+  /* listening ended with ✕: pure reading, no player; 🎧 (or tapping a line) brings it back */
+  #listenBtn { display:none; }
+  body.closed #listenBtn { display:inline-block; }
+  body.closed #dock, body.closed header audio { display:none; }
   #dock #playBtn { border-color:var(--accent); color:var(--accent); font-weight:600; }
   #toast { position:fixed; left:50%; bottom:calc(80px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:var(--card); color:var(--text); border:1px solid var(--border);
            border-radius:8px; padding:8px 14px; font-size:14px; z-index:50; opacity:0; pointer-events:none; transition:opacity .2s; }
@@ -62,6 +67,7 @@
         <button id="prevBtn" aria-label="上一章">‹</button>
         <select id="chSel" aria-label="章節"></select>
         <button id="nextBtn" aria-label="下一章">›</button>
+        <button id="listenBtn" aria-label="聽書">🎧</button>
         <button id="moreBtn" aria-label="設定">⋯</button>
       </div>
     </div>
@@ -82,6 +88,7 @@
 <nav id="dock">
   <button id="playBtn" aria-label="播放">▶ 播放</button>
   <button id="dockNextBtn" aria-label="下一章">下一章 ›</button>
+  <button id="closeBtn" aria-label="結束播放" title="結束播放">✕</button>
 </nav>
 <div id="toast"></div>
 
@@ -146,6 +153,7 @@ async function prefetch() {
 // ---- chapters ----
 async function loadChapter(idx, autoplay = false, startAt = 0) {
   cur = idx; activeId = null; chSel.value = idx;
+  if (autoplay) document.body.classList.remove('closed');
   $('dockNextBtn').disabled = idx + 1 >= CHAPTERS.length;
   const ch = CHAPTERS[idx], bk = book, cached = CACHE.get(bk.id + ':' + ch.num);
   setProgress(ch.num, startAt); pushProgress(true);
@@ -201,7 +209,25 @@ async function checkPair(ch, bk) {
   CACHE.delete(key); showText(ch, bk, d);
 }
 
-function seekTo(sec) { audioEl.currentTime = sec + 0.01; audioEl.play().catch(() => {}); }
+function seekTo(sec) {
+  if (document.body.classList.contains('closed') || !audioEl.src) return loadChapter(cur, true, sec + 0.01);
+  audioEl.currentTime = sec + 0.01; audioEl.play().catch(() => {});
+}
+// ✕: stop listening altogether (not just pause): save the position, drop the audio so the lock-screen player goes away
+function stopListening() {
+  if (CHAPTERS[cur] && loadedNum === CHAPTERS[cur].num) { setProgress(loadedNum, audioEl.currentTime); pushProgress(true); }
+  loadedNum = null;
+  audioEl.pause(); audioEl.removeAttribute('src'); audioEl.load();
+  if (MS) { try { MS.metadata = null; MS.playbackState = 'none'; } catch (e) {} }
+  const a = activeId && contentEl.querySelector('[data-id="' + activeId + '"]'); if (a) a.classList.remove('active');
+  activeId = null;
+  document.body.classList.add('closed');
+}
+// back to listening where we stopped (the saved position, if it is this chapter)
+function resumeListening() {
+  const p = book && PROG[book.id], ch = CHAPTERS[cur]; if (!ch) return;
+  loadChapter(cur, true, p && p.num === ch.num ? p.pos : 0);
+}
 function highlight() {
   const t = audioEl.currentTime, e = entries.find(x => t >= x.begin && t <= x.end + 0.15);
   if (!e || e.id === activeId) return;
@@ -260,7 +286,9 @@ rateEl.onchange = applyRate;
 chSel.onchange = () => loadChapter(parseInt(chSel.value), true);
 $('prevBtn').onclick = () => cur > 0 && loadChapter(cur - 1, true);
 $('nextBtn').onclick = $('dockNextBtn').onclick = () => cur + 1 < CHAPTERS.length && loadChapter(cur + 1, true);
-$('playBtn').onclick = () => { if (!audioEl.src) return; audioEl.paused ? audioEl.play().catch(() => {}) : audioEl.pause(); };
+$('closeBtn').onclick = stopListening;
+$('listenBtn').onclick = resumeListening;
+$('playBtn').onclick = () => { if (!audioEl.src) return resumeListening(); audioEl.paused ? audioEl.play().catch(() => {}) : audioEl.pause(); };
 const syncPlayBtn = () => { const p = !audioEl.paused; $('playBtn').textContent = p ? '❚❚ 暫停' : '▶ 播放'; $('playBtn').setAttribute('aria-label', p ? '暫停' : '播放'); };
 ['play', 'pause', 'ended', 'emptied'].forEach(ev => audioEl.addEventListener(ev, syncPlayBtn));
 $('autoScrollBtn').onclick = (ev) => { autoScroll = !autoScroll; ev.target.classList.toggle('active', autoScroll); ev.target.textContent = '自動捲動：' + (autoScroll ? '開' : '關'); };
