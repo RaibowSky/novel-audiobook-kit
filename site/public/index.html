@@ -2,337 +2,1384 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#161718" />
 <title>有聲書</title>
 <style>
-  :root { --bg:#121316; --card:#1b1d22; --text:#e4e6eb; --muted:#9aa0a6; --accent:#f59e0b; --active-bg:rgba(245,158,11,.22); --border:#2c2f36; }
-  body.light { --bg:#f7f5f0; --card:#fff; --text:#1f2328; --muted:#656d76; --accent:#d97706; --active-bg:rgba(217,119,6,.18); --border:#e5e0d5; }
+  :root {
+    --bg: #161718; --card: #202123; --control: #303134; --text: #e2e0dc; --muted: #acaeaf;
+    --accent: #ffb564; --active-bg: #ffac4a16; --border: #ffffff17; --danger: #ff8585;
+    --dock: 72px; --safe: env(safe-area-inset-bottom, 0px);
+    --inset: max(18px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+    scroll-padding-bottom: calc(var(--dock) + 14px);
+  }
+  body.light {
+    --bg: #faf7ef; --card: #fffdf8; --control: #f2eee6; --text: #302e2a; --muted: #746d64;
+    --accent: #a34c07; --active-bg: #c45b0914; --border: #49331421; --danger: #ba2932;
+  }
   * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Microsoft JhengHei",sans-serif; line-height:1.85; }
-  header { position:sticky; top:0; z-index:10; background:var(--card); border-bottom:1px solid var(--border); padding:10px 16px; display:flex; flex-direction:column; gap:8px; }
-  .row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
-  .row.spread { justify-content:space-between; }
-  button, select { background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:6px 12px; font-size:14px; cursor:pointer; }
-  select { max-width:60vw; }
-  button.active { border-color:var(--accent); color:var(--accent); font-weight:600; }
-  button.danger.active { border-color:#ef4444; color:#ef4444; }
-  label.small { font-size:13px; color:var(--muted); }
-  audio { width:100%; height:38px; }
-  main { max-width:760px; margin:0 auto; padding:20px 18px 110px; font-size:18px; }
-  h1 { font-size:1.35em; margin:0 0 18px; padding-bottom:8px; border-bottom:1px solid var(--border); }
-  p { margin:0 0 14px; text-indent:2em; }
-  .sent { cursor:pointer; border-radius:4px; padding:1px 2px; transition:background-color .15s ease; }
-  .sent:hover { background:rgba(255,255,255,.08); }
-  .sent.active { background:var(--active-bg); color:var(--accent); font-weight:500; }
-  .sent.reported { text-decoration:underline wavy #ef4444; text-underline-offset:4px; }
-  body.report-mode .sent { cursor:crosshair; }
-  body.report-mode .sent:hover { background:rgba(239,68,68,.15); }
-  /* thumb-reach controls at the bottom of the screen */
-  #dock { position:fixed; left:0; right:0; bottom:0; z-index:10; background:var(--card); border-top:1px solid var(--border);
-          padding:8px 12px calc(8px + env(safe-area-inset-bottom)); display:flex; justify-content:center; gap:12px; }
-  #dock button { flex:1; max-width:220px; padding:12px 0; font-size:17px; border-radius:10px; }
-  #dock button:disabled { opacity:.4; cursor:default; }
-  #dock #closeBtn { flex:0 0 52px; font-size:20px; color:var(--muted); }
-  /* listening ended with ✕: pure reading, no player; 🎧 (or tapping a line) brings it back */
-  #listenBtn { display:none; }
-  body.closed #listenBtn { display:inline-block; }
-  body.closed #dock, body.closed header audio { display:none; }
-  #dock #playBtn { border-color:var(--accent); color:var(--accent); font-weight:600; }
-  #toast { position:fixed; left:50%; bottom:calc(80px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:var(--card); color:var(--text); border:1px solid var(--border);
-           border-radius:8px; padding:8px 14px; font-size:14px; z-index:50; opacity:0; pointer-events:none; transition:opacity .2s; }
-  #toast.show { opacity:1; }
-  .empty { color:var(--muted); text-indent:0; }
-  #moreBtn { display:none; }
-  body.static #reportBtn { display:none; }
-  @media (max-width: 640px) {
-    header { padding:8px 10px; gap:6px; }
-    .row { gap:6px; }
-    button, select { padding:6px 9px; }
-    #bookSel { flex:1 1 100%; max-width:none; }
-    #chSel { flex:1; min-width:0; max-width:none; }
-    #nav { flex:1 1 100%; flex-wrap:nowrap; }
-    #moreBtn { display:inline-block; }
-    #tools { display:none; }
-    header.open #tools { display:flex; }
-    main { padding:14px 14px 110px; }
+  [hidden], body.static #reportBtn, body.read-only .audio-only { display: none !important; }
+  body {
+    margin: 0; color-scheme: dark; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", sans-serif;
+    -webkit-text-size-adjust: 100%;
+  }
+  body.light { color-scheme: light; }
+  button, select, input { font: inherit; color: inherit; margin: 0; }
+  button, select {
+    min-width: 0; padding: 0; cursor: pointer; border: 0; background: none;
+    -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  }
+  button:disabled, input:disabled { opacity: .36; cursor: default; }
+  button:active:not(:disabled) { opacity: .68; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  svg { width: 23px; height: 23px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  main {
+    max-width: 724px; margin-inline: auto; font-size: 18px; line-height: 1.92; overflow-wrap: anywhere;
+    padding: calc(26px + env(safe-area-inset-top, 0px)) var(--inset) calc(var(--dock) + 38px);
+  }
+  .book-name {
+    display: flex; gap: 9px; align-items: center; color: var(--muted);
+    font-size: 14px; line-height: 1.5; letter-spacing: .06em; margin: 0 0 10px;
+  }
+  .book-name::before { content: ""; display: block; background: var(--accent); width: 3px; height: 13px; border-radius: 2px; }
+  h1 { font-size: 1.32em; letter-spacing: .015em; line-height: 1.52; margin: 0 0 23px; }
+  p { margin: 0 0 .95em; text-indent: 2em; }
+  .sent { cursor: pointer; border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .sent.active { color: var(--accent); background: var(--active-bg); }
+  .sent.reported { text-decoration: underline wavy var(--danger); text-underline-offset: 4px; }
+  body.read-only .sent { cursor: text; }
+  body.report-mode .sent { cursor: crosshair; }
+  @media (hover: hover) {
+    body:not(.read-only) .sent:hover { background: var(--active-bg); }
+    body.report-mode .sent:hover { background: #e23a3a24; }
+    #dock button:hover:not(:disabled), .close-sheet:hover { color: var(--accent); }
+    .chapter:hover { background: var(--control); }
+  }
+
+  /* The page reserves the visible toolbar height, including the device safe area. */
+  #dock {
+    position: fixed; inset: auto 0 0; z-index: 5; background: var(--card); border-top: 1px solid var(--border);
+    padding: 0 var(--edge) calc(4px + var(--safe));
+  }
+  .dock-body { max-width: 724px; margin-inline: auto; }
+  .nav-row { display: flex; min-height: 62px; align-items: center; }
+  .nav-row button {
+    flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-height: 60px; gap: 4px; font-size: 12px; font-weight: 500; line-height: 1.25; white-space: nowrap;
+  }
+  #playBtn .disc {
+    display: grid; place-items: center; height: 48px; width: 48px;
+    background: var(--accent); color: var(--bg); border-radius: 50%;
+  }
+  #playBtn svg { fill: currentColor; stroke: none; width: 24px; height: 24px; }
+  #playBtn:not(.playing) .pause, #playBtn.playing .play { display: none; }
+  .timeline {
+    display: flex; align-items: center; gap: 10px; padding-inline: 10px; margin-bottom: -3px;
+    font-size: 12px; line-height: 1; color: var(--muted); font-variant-numeric: tabular-nums;
+  }
+  .timeline span { min-width: 3.3ch; }
+  #seekBar {
+    appearance: none; -webkit-appearance: none; height: 44px; cursor: pointer; min-width: 0; flex: 1;
+    background: transparent; --played: 0%; touch-action: pan-y; accent-color: var(--accent);
+  }
+  #seekBar::-webkit-slider-runnable-track {
+    background: linear-gradient(to right, var(--accent) var(--played), var(--border) var(--played)); height: 4px; border-radius: 4px;
+  }
+  #seekBar::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 15px; height: 15px; margin-top: -5.5px; border-radius: 50%; background: var(--accent);
+  }
+  #seekBar::-moz-range-track { background: var(--border); height: 4px; border-radius: 4px; }
+  #seekBar::-moz-range-progress { background: var(--accent); height: 4px; }
+  #seekBar::-moz-range-thumb { background: var(--accent); border: none; }
+  #returnBtn, #endReport {
+    display: block; width: 100%; min-height: 44px; border-bottom: 1px solid var(--border);
+    font-size: 14px; font-weight: 600; color: var(--accent);
+  }
+  #endReport { color: var(--danger); }
+  #toast {
+    position: fixed; left: 50%; bottom: calc(var(--dock) + 14px); transform: translateX(-50%);
+    background: var(--control); border: 1px solid var(--border); box-shadow: 0 3px 18px #0002; text-align: center;
+    border-radius: 14px; padding: 10px 16px; font-size: 14px; z-index: 6; line-height: 1.5; width: max-content; max-width: 90%;
+    opacity: 0; pointer-events: none; transition: opacity .15s;
+  }
+  #toast.show { opacity: 1; }
+
+  /* Native modal focus, back button and keyboard dismissal, with a thumb-height sheet. */
+  html:has(dialog[open]) { overflow: hidden; }
+  dialog {
+    position: fixed; inset: auto 0 0; margin: 0 auto; padding: 0; color: var(--text);
+    width: min(100%, 570px); max-width: none; max-height: 82vh; max-height: 82dvh;
+    background: var(--card); border: 0; border-radius: 24px 24px 0 0; overflow: hidden;
+    box-shadow: 0 -10px 60px #0002;
+  }
+  dialog[open] { display: flex; flex-direction: column; }
+  dialog::backdrop { background: rgba(0,0,0,.48); }
+  @media (prefers-reduced-motion: no-preference) {
+    dialog[open] { animation: rise .18s ease-out; }
+    @keyframes rise { from { transform: translateY(20px); opacity: 0; } }
+  }
+  .sheet-title {
+    position: relative; touch-action: none; padding: 16px var(--inset) 6px; min-height: 68px;
+    display: flex; align-items: center; justify-content: space-between; flex: none;
+  }
+  .sheet-title::before {
+    content: ""; position: absolute; top: 9px; left: 50%; transform: translateX(-50%);
+    width: 36px; height: 4px; border-radius: 4px; background: var(--muted); opacity: .42;
+  }
+  h2 { margin: 0; font-size: 19px; font-weight: 600; }
+  .close-sheet { display: grid; place-items: center; width: 46px; height: 46px; margin-right: -10px; color: var(--muted); }
+  .sheet-body { overflow: auto; overscroll-behavior: contain; padding: 0 var(--inset) calc(14px + var(--safe)); }
+  .setting {
+    display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px;
+    min-height: 58px; padding: 7px 0; text-align: left; font-size: 16px; line-height: 1.45;
+  }
+  .setting + .setting, .utility { border-top: 1px solid var(--border); }
+  #settingsSheet .sheet-body { padding-bottom: 0; }
+  #readOnlyBtn {
+    flex: none; padding: 13px var(--inset) calc(14px + var(--safe)); border-top: 1px solid var(--border);
+  }
+  .setting small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; }
+  .switch { position: relative; width: 44px; height: 26px; flex: none; border-radius: 14px; background: #85858d80; }
+  .switch::after { content: ""; position: absolute; width: 20px; height: 20px; top: 3px; left: 3px; border-radius: 50%; background: #fff; }
+  [aria-pressed=true] .switch { background: var(--accent); }
+  [aria-pressed=true] .switch::after { left: 21px; background: var(--card); }
+  .stepper { display: flex; align-items: center; background: var(--control); border-radius: 12px; }
+  .stepper button { width: 49px; min-height: 44px; font-size: 17px; }
+  #fontValue { min-width: 44px; text-align: center; font-size: 14px; font-variant-numeric: tabular-nums; }
+  select { padding: 0 12px; font-size: 16px; background: var(--control); min-height: 44px; border-radius: 12px; }
+  #rate { min-width: 106px; }
+  #volume { accent-color: var(--accent); width: 45%; height: 44px; }
+  @media (pointer: coarse) { .volume-setting { display: none; } }
+  .utility { display: flex; gap: 12px; align-items: center; }
+  .utility button {
+    display: flex; align-items: center; gap: 8px; text-align: left; flex: 1; min-height: 54px;
+    font-size: 14px; color: var(--muted);
+  }
+  .utility button span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .utility svg { width: 18px; height: 18px; }
+  #pickAudioBtn.active { color: var(--accent); }
+  #reportBtn.active { color: var(--danger); }
+  #chapterCount { flex: 1; margin-left: 12px; font-size: 13px; color: var(--muted); }
+  .catalog-footer {
+    display: flex; flex: none; align-items: center; gap: 16px; padding: 12px var(--inset) calc(12px + var(--safe));
+    border-top: 1px solid var(--border);
+  }
+  #bookSel { flex: 1; min-width: 0; text-overflow: ellipsis; }
+  #currentBtn { font-size: 14px; min-height: 44px; flex: none; color: var(--accent); }
+  #chapterList { padding: 4px 0 calc(12px + var(--safe)); max-height: min(45dvh, 405px); }
+  .chapter {
+    display: block; text-align: left; width: 100%; min-height: 52px; line-height: 1.5;
+    font-size: 16px; padding: 12px var(--inset); overflow-wrap: anywhere;
+  }
+  .chapter[aria-current] { background: var(--active-bg); color: var(--accent); font-weight: 600; }
+  @media (max-height: 450px) {
+    dialog { max-height: 95dvh; }
+    .sheet-title { padding-block: 10px 0; min-height: 50px; }
+    .sheet-title::before { top: 5px; }
+    .nav-row { min-height: 48px; }
+    .nav-row button { min-height: 48px; flex-direction: row; }
+    #playBtn .disc { width: 42px; height: 42px; }
+  }
+  /* Keep a separate thumb control when the toolbar is folded. With it open the
+     navigation row gives up exactly the same space, never a line of text. */
+  :root {
+    --edge: max(8px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+    --float-w: 104px; --float-gap: 7px; --float-h: 52px; --float-y: 9px;
+    --float-inset: max(var(--edge), (100% - 724px) / 2);
+  }
+  #floatTools {
+    position: fixed; z-index: 6; right: var(--float-inset); bottom: calc(var(--safe) + var(--float-y));
+    width: var(--float-w); height: var(--float-h); display: flex; align-items: stretch;
+    border-radius: 30px; background: var(--control); box-shadow: 0 3px 12px #0003, inset 0 0 0 1px var(--border);
+    color: var(--text); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  }
+  #floatTools.left { left: var(--float-inset); right: auto; }
+  #floatPlane {
+    position: fixed; inset: max(8px, env(safe-area-inset-top, 0px)) var(--edge) calc(var(--safe) + 6px);
+    pointer-events: none; visibility: hidden;
+  }
+  #floatTools.free {
+    inset: 0 auto auto 0; box-shadow: 0 4px 16px #0004, inset 0 0 0 1px var(--border);
+  }
+  #floatTools.moving { will-change: transform; cursor: grabbing; }
+  #floatTools.moving button { cursor: grabbing; }
+  #floatResetBtn { color: var(--accent); min-height: 44px; font-size: 14px; }
+  body.free-folded main { padding-bottom: calc(var(--safe) + var(--float-h) + 2.5em); }
+  body.folded::after {
+    content: ""; position: fixed; inset: auto 0 0; z-index: 4; height: var(--dock);
+    background: linear-gradient(transparent, var(--bg) 6px); pointer-events: auto;
+  }
+  body.folded main { padding-bottom: calc(var(--dock) + 2.5em); }
+  #floatTools button {
+    display: flex; align-items: center; justify-content: center; touch-action: none; border-radius: 28px;
+    white-space: nowrap; line-height: 1.15;
+  }
+  #floatTools svg { width: 21px; height: 21px; pointer-events: none; }
+  #floatModeBtn {
+    flex: 1; flex-direction: column; gap: 2px; font-size: 12px; font-weight: 600; color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, var(--card)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 33%, transparent);
+  }
+  #foldBtn { width: 44px; padding-right: 3px; }
+  #foldBtn[aria-expanded="false"] svg { transform: rotate(180deg); }
+  body:not(.read-only) #floatTools .headset, body.read-only #floatTools .book { display: none; }
+  body.has-float .nav-row { margin-right: calc(var(--float-w) + var(--float-gap)); }
+  body.has-float.float-left .nav-row { margin-left: calc(var(--float-w) + var(--float-gap)); margin-right: 0; }
+  @media (max-width: 368px) {
+    :root { --float-w: 90px; --float-gap: 2px; --edge: max(4px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)); }
+    #floatModeBtn { font-size: 11px; }
+    body.has-float #playBtn .disc { width: 42px; height: 42px; }
+    body.has-float .nav-row button { font-size: 11px; }
+  }
+  @media (max-height: 450px) {
+    :root { --float-h: 46px; --float-y: 5px; }
+    #floatModeBtn { font-size: 11px; }
+  }
+  @media (max-height: 450px) and (max-width: 610px) {
+    body.has-float .nav-row button { flex-direction: column; gap: 2px; }
   }
 </style>
 </head>
-<body>
-<header>
-  <div class="row spread">
-    <div class="row">
-      <select id="bookSel" aria-label="書"></select>
-      <div class="row" id="nav">
-        <button id="prevBtn" aria-label="上一章">‹</button>
-        <select id="chSel" aria-label="章節"></select>
-        <button id="nextBtn" aria-label="下一章">›</button>
-        <button id="listenBtn" aria-label="聽書">🎧</button>
-        <button id="moreBtn" aria-label="設定">⋯</button>
-      </div>
+<body class="read-only static">
+<main id="content"><p>載入中…</p></main>
+<audio id="audio" preload="none" hidden></audio>
+<nav id="dock" aria-label="閱讀工具列">
+  <div class="dock-body">
+    <button id="endReport" hidden>正在報錯 · 點此結束</button>
+    <button id="returnBtn" class="audio-only" hidden>回到朗讀</button>
+    <div class="timeline audio-only">
+      <span id="elapsed">0:00</span>
+      <input id="seekBar" type="range" min="0" max="1" value="0" step="0.1" aria-label="聽書進度" disabled />
+      <span id="duration">0:00</span>
     </div>
-    <div class="row" id="tools">
-      <label class="small">語速
-        <select id="rate"><option>0.8</option><option selected>1.0</option><option>1.25</option><option>1.5</option><option>1.75</option><option>2.0</option></select>
-      </label>
-      <button id="autoScrollBtn" class="active">自動捲動：開</button>
-      <button id="themeBtn">淺色</button>
-      <button id="fsDown" title="字縮小">A-</button>
-      <button id="fsUp" title="字放大">A+</button>
-      <button id="reportBtn" class="danger" title="開啟後點句子即可標記唸錯的地方，再點一次取消">報錯模式</button>
+    <div class="nav-row">
+      <button id="catalogBtn" aria-haspopup="dialog" aria-controls="catalogSheet">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h13M8 12h13M8 19h13M3 5h.25M3 12h.25M3 19h.25" stroke-width="2.1"/></svg>目錄
+      </button>
+      <button id="prevBtn" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>上一章
+      </button>
+      <button id="playBtn" class="audio-only" aria-label="播放" disabled>
+        <span class="disc"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="play" d="M6 4.6c0-1.3 1.35-2 2.47-1.31l12.1 7.4a1.54 1.54 0 0 1 0 2.62l-12.1 7.4C7.35 21.4 6 20.7 6 19.4Z"/><path class="pause" d="M5 4h5v16H5zM14 4h5v16h-5z"/></svg></span>
+      </button>
+      <button id="nextBtn" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>下一章
+      </button>
+      <button id="settingsBtn" aria-haspopup="dialog" aria-controls="settingsSheet">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.4"/><circle cx="15" cy="17" r="2.4"/></svg>設定
+      </button>
     </div>
   </div>
-  <audio id="audio" controls preload="metadata"></audio>
-</header>
-<main id="content"><p class="empty">載入中…</p></main>
-<nav id="dock">
-  <button id="playBtn" aria-label="播放">▶ 播放</button>
-  <button id="dockNextBtn" aria-label="下一章">下一章 ›</button>
-  <button id="closeBtn" aria-label="結束播放" title="結束播放">✕</button>
 </nav>
-<div id="toast"></div>
+<div id="floatPlane" aria-hidden="true"></div>
+<div id="floatTools" role="group" aria-label="閱讀快捷鍵">
+  <button id="floatModeBtn" aria-label="切換到聽書">
+    <svg class="headset" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15v-3a9 9 0 0 1 18 0v3"/><rect x="3" y="12" width="5" height="9" rx="2"/><rect x="16" y="12" width="5" height="9" rx="2"/></svg>
+    <svg class="book" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-3-2-6-2.5-10-1v14c4-1.5 7-1 10 1 3-2 6-2.5 10-1V5c-4-1.5-7-1-10 1Zm0 0v14"/></svg>
+    <span>聽書</span>
+  </button>
+  <button id="foldBtn" aria-expanded="true" aria-label="收起工具列" aria-controls="dock">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7" stroke-width="2"/></svg>
+  </button>
+</div>
+<dialog id="catalogSheet" aria-labelledby="catalogTitle">
+  <div class="sheet-title">
+    <h2 id="catalogTitle">目錄</h2><span id="chapterCount"></span>
+    <button class="close-sheet" aria-label="關閉目錄" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  </div>
+  <div class="sheet-body" id="chapterList" aria-label="章節列表"></div>
+  <div class="catalog-footer">
+    <select id="bookSel" aria-label="切換書籍"></select>
+    <button id="currentBtn">回到本章</button>
+  </div>
+</dialog>
+<dialog id="settingsSheet" aria-labelledby="settingsTitle">
+  <div class="sheet-title">
+    <h2 id="settingsTitle">閱讀設定</h2>
+    <button class="close-sheet" aria-label="關閉設定" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  </div>
+  <div class="sheet-body">
+    <div class="setting">字級<div class="stepper"><button id="fsDown" aria-label="縮小字級">A−</button><output id="fontValue">18</output><button id="fsUp" aria-label="放大字級">A+</button></div></div>
+    <button id="themeBtn" class="setting" aria-pressed="true">夜間模式<span class="switch" aria-hidden="true"></span></button>
+    <button id="floatToggle" class="setting" aria-pressed="true">
+      <span>顯示浮動鍵<small>按住可自由拖曳，拖到底部可收回</small></span><span class="switch" aria-hidden="true"></span>
+    </button>
+    <button id="floatResetBtn" class="setting" hidden>將浮動鍵放回右下角</button>
+    <label class="setting audio-only">朗讀速度
+      <select id="rate"><option value="0.8">0.8×</option><option value="1" selected>1.0×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2.0×</option></select>
+    </label>
+    <label class="setting audio-only volume-setting">音量<input id="volume" type="range" min="0" max="1" value="1" step="0.05"/></label>
+    <button id="autoScrollBtn" class="setting audio-only" aria-pressed="true">跟隨朗讀捲動<span class="switch" aria-hidden="true"></span></button>
+    <div class="utility">
+      <button id="pickAudioBtn" class="audio-only"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17V5l11-2v12M9 9l11-2"/><ellipse cx="5.5" cy="17.5" rx="3.5" ry="3"/><ellipse cx="16.5" cy="15.5" rx="3.5" ry="3"/></svg><span>選擇音檔</span></button>
+      <button id="reportBtn" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4c6-4 9 4 15 0v10c-6 4-9-4-15 0"/></svg><span>回報內容問題</span></button>
+    </div>
+  </div>
+  <button id="readOnlyBtn" class="setting" aria-pressed="true">
+    <span>純閱讀<small id="modeNote">關閉後可手動播放</small></span><span class="switch" aria-hidden="true"></span>
+  </button>
+</dialog>
+<input id="audioFileInput" type="file" accept="audio/*" hidden />
+<div id="toast" role="status"></div>
 
 <script>
+
 // Data layout (made by tools/gen.py):
 //   books.json                       [{ id, title, base: 'media/<id>/' }]
 //   media/<id>/index.json            [{ num, title, duration }]
 //   media/<id>/chN.mp3 + chN.json    { num, title, duration, entries: [{ id, p, text, begin, end }] }
-const $ = (id) => document.getElementById(id);
-// index.json is always fetched fresh; its duration doubles as a version, so a re-made chapter never comes from an old cache
-const chUrl = (bk, ch, ext) => bk.base + 'ch' + ch.num + '.' + ext + (ch.duration ? '?v=' + ch.duration : '');
-const audioEl = $('audio'), contentEl = $('content'), chSel = $('chSel'), bookSel = $('bookSel'), rateEl = $('rate');
 const store = {   // localStorage can be unavailable (private mode): never let that break the player
   get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
 };
-let BOOKS = [], book = null, CHAPTERS = [], cur = 0, entries = [], activeId = null, loadedNum = null;
-let autoScroll = true, reportMode = false, reported = new Set(), STATIC = false;
 
-function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2200); }
-
-// ---- reading progress: { <book>: { num, pos, at } }, kept locally and on the server; the newest wins ----
-let PROG = store.get('ab_prog', {}), lastPush = 0;
-function setProgress(num, pos) {
-  const o = PROG[book.id];
-  if (o && o.num === num && Math.abs(o.pos - pos) < 2) return;
-  PROG[book.id] = { num, pos: Math.floor(pos || 0), at: Date.now() };
-  store.set('ab_prog', PROG); store.set('ab_book', book.id);
+// A generated chapter's duration changes when its audio and timing data are replaced.
+function chUrl(bk, ch, ext, refresh = false) {
+  const version = ch.duration ? '?v=' + encodeURIComponent(ch.duration) : '';
+  const bypass = refresh ? (version ? '&' : '?') + 'refresh=' + Date.now() : '';
+  return bk.base + 'ch' + ch.num + '.' + ext + version + bypass;
 }
-function pushProgress(force) {
-  const p = book && PROG[book.id];
-  if (STATIC) return;
+let BOOKS = [], book = null, currentCh = 0, CHAPTERS = [];
+// Local-only until a JSON response confirms that this host provides the Kit API.
+let STATIC = true;
+const PROG = Object.assign(Object.create(null), store.get('ab_prog', {}));
+function saveLocal() {
+  store.set('ab_prog', PROG);
+  if (book) store.set('ab_book', book.id);
+}
+let lastPush = 0;
+function pushProgress(force, id = book?.id) {
+  if (STATIC || !id) return;
+  const p = PROG[id];
   if (!p || (!force && Date.now() - lastPush < 15000)) return;
   lastPush = Date.now();
-  const body = JSON.stringify({ book: book.id, ...p });
-  if (force && navigator.sendBeacon) navigator.sendBeacon('api/progress', new Blob([body], { type: 'application/json' }));
-  else fetch('api/progress', { method: 'POST', headers: { 'content-type': 'application/json' }, body, keepalive: true }).catch(() => {});
-}
-
-// ---- keep the next chapters in memory: phones cut a background page's network a few minutes after the screen goes off ----
-const AHEAD = 2, CACHE = new Map();   // 'book:num' -> { url, data }
-let prefetching = false;
-async function prefetch() {
-  if (prefetching) return; prefetching = true;
+  const body = JSON.stringify({ book: id, num: p.num, pos: p.pos, at: p.at });
   try {
-    const bk = book, keep = new Set();
-    for (let i = 0; i <= AHEAD; i++) if (CHAPTERS[cur + i]) keep.add(bk.id + ':' + CHAPTERS[cur + i].num);
-    for (const [k, v] of CACHE) if (!keep.has(k)) { if (v.url && v.url !== audioEl.src) URL.revokeObjectURL(v.url); CACHE.delete(k); }
-    for (let i = 1; i <= AHEAD && book === bk; i++) {
-      const ch = CHAPTERS[cur + i]; if (!ch) break;
-      const key = bk.id + ':' + ch.num, c = CACHE.get(key) || {};
-      if (c.url && c.data) continue;
-      try {
-        c.data = c.data || await fetch(chUrl(bk, ch, 'json')).then(r => { if (!r.ok) throw r.status; return r.json(); });
-        c.url = c.url || URL.createObjectURL(await fetch(chUrl(bk, ch, 'mp3')).then(r => { if (!r.ok) throw r.status; return r.blob(); }));
-        CACHE.set(key, c);
-      } catch (e) { break; }
+    if (force && navigator.sendBeacon?.('api/progress', new Blob([body], { type: 'application/json' }))) return;
+    fetch('api/progress', { method: 'POST', headers: { 'content-type': 'application/json' }, body, keepalive: true }).catch(() => {});
+  } catch (e) {}
+}
+function setProgress(num, pos) {
+  const seconds = Number.isFinite(pos) ? Math.max(0, Math.round(pos * 1000) / 1000) : 0;
+  const o = PROG[book.id];
+  if (o && o.num === num && Math.abs(o.pos - seconds) < 0.001) return;
+  PROG[book.id] = { num, pos: seconds, at: Date.now() };
+  saveLocal();
+}
+let readOnly = store.get('ab_read_only', true);
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+// currentCh is the page being viewed. Only a playing track owns progress while browsing other text.
+let audioIndex = -1, audioStart = 0, readingTime = 0, browsing = false;
+let audioVersion = 0, textVersion = 0, bookVersion = 0;
+let loadedNum = null;   // chapter whose audio is actually loaded (position events before that belong to the previous chapter)
+let textLoading = 0;    // when the current chapter's text request started (0 = not loading)
+let audioLoadAt = 0;    // when the current chapter's audio src was set
+// Keep the next two chapters on hand while listening in case the background network freezes.
+const AHEAD = 2;
+const CACHE = new Map();   // 'book:num' -> { url (blob), data (json) }
+let prefetch = null;
+async function prefetchNext() {
+  if (!playing()) return;
+  const base = audioIndex, bk = book;
+  if (prefetch?.base === base) return;
+  prefetch?.abort();
+  const job = new AbortController();
+  job.base = base;
+  prefetch = job;
+  const options = { cache: 'no-cache', signal: job.signal };
+  try {
+    const keep = new Set(CHAPTERS.slice(base, base + AHEAD + 1).map(ch => bk.id + ':' + ch.num));
+    for (const [k, v] of CACHE) if (!keep.has(k)) {
+      if (v.url && v.url !== audioEl.src) URL.revokeObjectURL(v.url);
+      CACHE.delete(k);
     }
-  } finally { prefetching = false; }
+    for (const ch of CHAPTERS.slice(base + 1, base + AHEAD + 1)) {
+      if (job.signal.aborted || !playing() || book !== bk || audioIndex !== base) break;
+      const key = bk.id + ':' + ch.num;
+      const c = CACHE.get(key) || {};
+      if (c.url && c.data) continue;
+      if (!c.data) {
+        const response = await fetch(chUrl(bk, ch, 'json'), options);
+        if (!response.ok) throw new Error(response.status);
+        c.data = await response.json();
+        if (job.signal.aborted) return;
+        CACHE.set(key, c);
+      }
+      if (!c.url) {
+        const response = await fetch(chUrl(bk, ch, 'mp3'), options);
+        if (!response.ok) throw new Error(response.status);
+        const blob = await response.blob();
+        if (job.signal.aborted) return;
+        c.url = URL.createObjectURL(blob);
+      }
+      CACHE.set(key, c);
+    }
+  } catch (e) {
+    // Prefetch is optional. Normal chapter loading retries when needed.
+  } finally {
+    if (prefetch === job) prefetch = null;
+  }
+}
+let curEntries = [];
+let curDur = 0, curDurKey = '', pairChecked = '';   // duration in the timing json; chapter already re-synced once
+let autoScroll = true;
+let activeId = null;
+
+const audioEl = document.getElementById('audio');
+const contentEl = document.getElementById('content');
+const rateEl = document.getElementById('rate');
+const autoScrollBtn = document.getElementById('autoScrollBtn');
+const themeBtn = document.getElementById('themeBtn');
+const pickAudioBtn = document.getElementById('pickAudioBtn');
+const audioFileInput = document.getElementById('audioFileInput');
+let customAudioUrl = null;
+let reportMode = false;
+let reported = new Set();
+const reportBtn = document.getElementById('reportBtn');
+const toastEl = document.getElementById('toast');
+const dock = document.getElementById('dock');
+const catalogSheet = document.getElementById('catalogSheet');
+const settingsSheet = document.getElementById('settingsSheet');
+const chapterList = document.getElementById('chapterList');
+const prevBtn = document.getElementById('prevBtn');
+const nextBtn = document.getElementById('nextBtn');
+const playBtn = document.getElementById('playBtn');
+const seekBar = document.getElementById('seekBar');
+const elapsed = document.getElementById('elapsed');
+const duration = document.getElementById('duration');
+const modeBtn = document.getElementById('readOnlyBtn');
+const returnBtn = document.getElementById('returnBtn');
+const endReport = document.getElementById('endReport');
+const fontValue = document.getElementById('fontValue');
+const bookSel = document.getElementById('bookSel');
+let scrubbing = false;
+const floatPlane = document.getElementById('floatPlane');
+const floatTools = document.getElementById('floatTools');
+const floatModeBtn = document.getElementById('floatModeBtn');
+const foldBtn = document.getElementById('foldBtn');
+const floatToggle = document.getElementById('floatToggle');
+let floatVisible = store.get('ab_float', true);
+let folded = floatVisible && store.get('ab_folded', false);
+let floatLeft = store.get('ab_float_side', 'right') === 'left';
+// A null point means the switch is parked in the bottom toolbar.
+// Otherwise store fractions of the screen the whole switch can fit inside.
+// Toolbar height only limits the rendered position, never the saved position.
+let floatPoint = null, drag = null, dragged = false;
+const floatReset = document.getElementById('floatResetBtn');
+const savedPoint = store.get('ab_float_xy', null);
+if (savedPoint && [savedPoint.x, savedPoint.y].every(v => Number.isFinite(v) && v >= 0 && v <= 1)) {
+  floatPoint = savedPoint;
 }
 
-// ---- chapters ----
-async function loadChapter(idx, autoplay = false, startAt = 0) {
-  cur = idx; activeId = null; chSel.value = idx;
-  if (autoplay) document.body.classList.remove('closed');
-  $('dockNextBtn').disabled = idx + 1 >= CHAPTERS.length;
-  const ch = CHAPTERS[idx], bk = book, cached = CACHE.get(bk.id + ':' + ch.num);
-  setProgress(ch.num, startAt); pushProgress(true);
-  loadedNum = null;
-  audioEl.onloadedmetadata = () => { applyRate(); if (startAt) audioEl.currentTime = startAt; loadedNum = ch.num; checkPair(ch, bk); };
-  audioEl.src = cached && cached.url ? cached.url : chUrl(bk, ch, 'mp3');   // start audio first (iOS background play)
-  applyRate();
-  if (autoplay) audioEl.play().catch(() => {});
-  setMediaMeta(ch);
-  await showText(ch, bk, cached && cached.data);
+function floatBounds() {
+  const box = floatPlane.getBoundingClientRect();
+  const w = floatTools.offsetWidth, h = floatTools.offsetHeight;
+  const maxX = Math.max(box.left, box.right - w);
+  const maxY = Math.max(box.top, box.bottom - h);
+  const floor = dock.hidden ? maxY : Math.max(box.top, Math.min(maxY, dock.getBoundingClientRect().top - h - 8));
+  return { x: box.left, y: box.top, maxX, maxY, floor, w, h };
 }
-async function showText(ch, bk, data) {
-  contentEl.innerHTML = '<p class="empty">載入中…</p>';
-  try { data = data || await fetch(chUrl(bk, ch, 'json')).then(r => { if (!r.ok) throw r.status; return r.json(); }); }
-  catch (e) {
-    if (book !== bk || CHAPTERS[cur] !== ch) return;
-    contentEl.innerHTML = '<p class="empty">載入失敗，點這裡重試</p>'; contentEl.firstChild.onclick = () => showText(ch, bk); checkAuth(); return;
-  }
-  if (book !== bk || CHAPTERS[cur] !== ch) return;   // the listener moved on while this was loading
-  entries = data.entries; contentEl.dataset.duration = data.duration || 0;
-  contentEl.innerHTML = '';
-  let para = null, lastP = null;
-  for (const e of entries) {
-    const sp = document.createElement('span');
-    sp.className = 'sent'; sp.dataset.id = e.id; sp.textContent = e.text;
-    sp.onclick = () => reportMode ? toggleReport(e, sp) : seekTo(e.begin);
-    if (e.p === -1) { const h = document.createElement('h1'); h.appendChild(sp); contentEl.appendChild(h); continue; }
-    if (e.p !== lastP) { para = document.createElement('p'); contentEl.appendChild(para); lastP = e.p; }
-    para.appendChild(sp);
-  }
-  reported = new Set();
-  if (!STATIC) fetch('api/reports?book=' + bk.id + '&ch=' + ch.num).then(r => r.ok ? r.json() : []).then(list => {
-    if (book !== bk || CHAPTERS[cur] !== ch) return;
-    for (const x of list) { reported.add(x.id); const el = contentEl.querySelector('[data-id="' + x.id + '"]'); if (el) el.classList.add('reported'); }
-  }).catch(() => {});
-  checkPair(ch, bk);
+function placeFloat() {
+  if (!floatPoint || !floatVisible || drag) return;
+  const b = floatBounds();
+  const x = b.x + floatPoint.x * (b.maxX - b.x);
+  const y = Math.min(b.floor, b.y + floatPoint.y * (b.maxY - b.y));
+  floatTools.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
 }
-// The text timing and the audio must come from the same version of the chapter (after a fix, a cached old mp3 would drift).
-let pairChecked = '';
-async function checkPair(ch, bk) {
-  const key = bk.id + ':' + ch.num, want = parseFloat(contentEl.dataset.duration);
-  if (loadedNum !== ch.num || !want || !isFinite(audioEl.duration) || Math.abs(audioEl.duration - want) < 1.5 || pairChecked === key) return;
-  pairChecked = key;
-  const d = await fetch(bk.base + 'ch' + ch.num + '.json', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-  if (!d || book !== bk || CHAPTERS[cur] !== ch) return;
-  if (Math.abs(audioEl.duration - d.duration) >= 1.5) {   // the audio is the stale half: reload it at the same position
-    const t = audioEl.currentTime, playing = !audioEl.paused;
-    audioEl.onloadedmetadata = () => { applyRate(); audioEl.currentTime = t; loadedNum = ch.num; };
-    loadedNum = null; audioEl.src = bk.base + 'ch' + ch.num + '.mp3?v=' + Date.now();
-    applyRate();
-    if (playing) audioEl.play().catch(() => {});
+function measureDock() {
+  const height = dock.hidden
+    ? (floatPoint ? 0 : innerHeight - floatTools.offsetTop + 6)
+    : dock.getBoundingClientRect().height;
+  document.documentElement.style.setProperty('--dock', Math.ceil(height) + 'px');
+  placeFloat();
+}
+function drawFloat() {
+  if (!floatVisible) folded = false;
+  floatTools.hidden = !floatVisible;
+  dock.hidden = folded;
+  document.body.classList.toggle('folded', folded && !floatPoint);
+  document.body.classList.toggle('free-folded', folded && !!floatPoint);
+  document.body.classList.toggle('has-float', floatVisible && !floatPoint);
+  if (!drag) {
+    floatTools.classList.toggle('free', !!floatPoint);
+    if (!floatPoint) floatTools.style.transform = '';
   }
-  CACHE.delete(key); showText(ch, bk, d);
+  floatReset.hidden = !floatVisible || (!floatPoint && !floatLeft);
+  document.body.classList.toggle('float-left', floatLeft);
+  floatTools.classList.toggle('left', floatLeft);
+  floatToggle.setAttribute('aria-pressed', String(floatVisible));
+  floatModeBtn.querySelector('span').textContent = readOnly ? '聽書' : '純閱讀';
+  floatModeBtn.title = readOnly ? '切換到聽書，按播放才會朗讀' : '停止朗讀，切換到純閱讀';
+  floatModeBtn.setAttribute('aria-label', floatModeBtn.title);
+  foldBtn.setAttribute('aria-expanded', String(!folded));
+  foldBtn.title = folded ? '展開工具列' : '收起工具列';
+  foldBtn.setAttribute('aria-label', foldBtn.title);
+  measureDock();
+}
+function saveFloat() {
+  drawFloat();
+  store.set('ab_float', floatVisible);
+  store.set('ab_folded', folded);
+  store.set('ab_float_side', floatLeft ? 'left' : 'right');
+  store.set('ab_float_xy', floatPoint);
+}
+floatToggle.onclick = () => { floatVisible = !floatVisible; saveFloat(); };
+floatReset.onclick = () => {
+  floatPoint = null;
+  floatLeft = false;
+  saveFloat();
+  settingsSheet.close();
+};
+foldBtn.onclick = () => {
+  if (reportMode) { toast('請先結束報錯'); return; }
+  if (readTimer) commitReading();
+  cancelReading();
+  folded = !folded;
+  saveFloat();
+};
+// Follow both axes from the actual contact point. Only the switch captures gestures.
+floatTools.addEventListener('touchmove', e => {
+  if (dragged && e.cancelable) e.preventDefault();
+}, { passive: false });
+function clamp(n, min, max) { return Math.min(max, Math.max(min, n)); }
+floatTools.addEventListener('pointerdown', e => {
+  if (!e.isPrimary || e.button !== 0 || drag) return;
+  const button = e.target.closest('button');
+  if (!button) return;
+  const rect = floatTools.getBoundingClientRect();
+  floatTools.getAnimations().forEach(a => a.cancel());
+  dragged = false;
+  drag = {
+    id: e.pointerId, startX: e.clientX, startY: e.clientY,
+    gripX: e.clientX - rect.left, gripY: e.clientY - rect.top,
+    bounds: floatBounds()
+  };
+  button.setPointerCapture(e.pointerId);
+});
+function moveFloat(e) {
+  if (drag?.id !== e.pointerId) return;
+  if (!dragged && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 8) return;
+  if (!dragged) {
+    dragged = true;
+    floatTools.classList.add('free', 'moving');
+  }
+  const b = drag.bounds;
+  drag.x = clamp(e.clientX - drag.gripX, b.x, b.maxX);
+  drag.y = clamp(e.clientY - drag.gripY, b.y, b.maxY);
+  floatTools.style.transform = 'translate3d(' + drag.x + 'px,' + drag.y + 'px,0)';
+}
+floatTools.addEventListener('pointermove', moveFloat);
+function finishDrag(e) {
+  if (drag?.id !== e.pointerId) return;
+  const drop = e.type === 'pointerup';
+  if (drop) moveFloat(e);
+  const last = drag;
+  drag = null;
+  if (!dragged) return;
+  floatTools.classList.remove('moving');
+  if (drop) {
+    const b = floatBounds();
+    const dx = b.maxX - b.x, dy = b.maxY - b.y;
+    const x = clamp(last.x - b.x, 0, dx);
+    const y = clamp(last.y - b.y, 0, dy);
+    floatLeft = x < dx / 2;
+    if (dy - y <= b.h / 2) {
+      floatPoint = null;
+    } else {
+      const edge = Math.min(76, dx * 0.25);
+      floatPoint = { x: x <= edge ? 0 : x >= dx - edge ? 1 : x / dx, y: y / dy };
+    }
+    saveFloat();
+  } else drawFloat();
+  const rect = floatTools.getBoundingClientRect();
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches && floatTools.animate) {
+    floatTools.animate([{ translate: (last.x - rect.left) + 'px ' + (last.y - rect.top) + 'px' }, { translate:'0 0' }],
+      { duration: 150, easing: 'ease-out' });
+  }
+}
+floatTools.addEventListener('pointerup', finishDrag);
+floatTools.addEventListener('pointercancel', finishDrag);
+floatTools.addEventListener('lostpointercapture', finishDrag);
+floatTools.addEventListener('click', e => {
+  if (dragged && e.detail) { e.stopPropagation(); e.preventDefault(); }
+}, true);
+floatTools.addEventListener('contextmenu', e => e.preventDefault());
+const sizeObserver = new ResizeObserver(measureDock);
+sizeObserver.observe(dock);
+sizeObserver.observe(floatTools);
+sizeObserver.observe(floatPlane);
+window.addEventListener('resize', measureDock);
+
+function showSheet(sheet) {
+  if (readTimer) commitReading();
+  cancelReading();
+  sheet.showModal();
+  sheet.querySelector('.sheet-body').scrollTop = 0;
+}
+for (const sheet of [catalogSheet, settingsSheet]) {
+  sheet.querySelector('.close-sheet').onclick = () => sheet.close();
+  sheet.addEventListener('click', e => {
+    if (e.target !== sheet) return;
+    const box = sheet.getBoundingClientRect();
+    if (e.clientY < box.top || e.clientX < box.left || e.clientX > box.right) sheet.close();
+  });
+  const title = sheet.querySelector('.sheet-title');
+  let down = null;
+  title.onpointerdown = e => {
+    if (e.target.closest('button')) return;
+    title.setPointerCapture(e.pointerId);
+    down = e.clientY;
+  };
+  title.onpointerup = e => {
+    if (down !== null && e.clientY - down > 46) sheet.close();
+    down = null;
+  };
+  title.onpointercancel = () => { down = null; };
+}
+document.getElementById('settingsBtn').onclick = () => showSheet(settingsSheet);
+document.getElementById('catalogBtn').onclick = () => {
+  showSheet(catalogSheet);
+  populateCatalog();
+};
+function centerChapter() {
+  const row = chapterList.children[currentCh];
+  if (!row) return;
+  const offset = row.getBoundingClientRect().top - chapterList.getBoundingClientRect().top;
+  chapterList.scrollTop += offset - (chapterList.clientHeight - row.offsetHeight) / 2;
+}
+document.getElementById('currentBtn').onclick = centerChapter;
+function populateCatalog() {
+  // A long book may have thousands of chapters. Build its list only on opening the sheet.
+  if (!chapterList.children.length) {
+    const items = document.createDocumentFragment();
+    CHAPTERS.forEach((chapter, index) => {
+      const row = document.createElement('button');
+      row.className = 'chapter';
+      row.dataset.index = index;
+      row.textContent = chapter.title;
+      items.appendChild(row);
+    });
+    chapterList.appendChild(items);
+  }
+  chapterList.querySelector('[aria-current]')?.removeAttribute('aria-current');
+  chapterList.children[currentCh]?.setAttribute('aria-current', 'true');
+  document.getElementById('chapterCount').textContent = CHAPTERS.length ? '共 ' + CHAPTERS.length + ' 章' : '載入中…';
+  centerChapter();
+}
+chapterList.onclick = e => {
+  const row = e.target.closest('button[data-index]');
+  if (!row) return;
+  catalogSheet.close();
+  browse(Number(row.dataset.index));
+};
+function renderTabs() {
+  prevBtn.disabled = currentCh <= 0;
+  nextBtn.disabled = currentCh >= CHAPTERS.length - 1;
+  document.title = CHAPTERS[currentCh].title + ' · ' + book.title;
+  if (catalogSheet.open) populateCatalog();
 }
 
-function seekTo(sec) {
-  if (document.body.classList.contains('closed') || !audioEl.src) return loadChapter(cur, true, sec + 0.01);
-  audioEl.currentTime = sec + 0.01; audioEl.play().catch(() => {});
+function formatTime(seconds) {
+  const sec = Math.floor(Math.max(0, seconds));
+  return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
 }
-// ✕: stop listening altogether (not just pause): save the position, drop the audio so the lock-screen player goes away
-function stopListening() {
-  if (CHAPTERS[cur] && loadedNum === CHAPTERS[cur].num) { setProgress(loadedNum, audioEl.currentTime); pushProgress(true); }
-  loadedNum = null;
-  audioEl.pause(); audioEl.removeAttribute('src'); audioEl.load();
-  if (MS) { try { MS.metadata = null; MS.playbackState = 'none'; } catch (e) {} }
-  const a = activeId && contentEl.querySelector('[data-id="' + activeId + '"]'); if (a) a.classList.remove('active');
-  activeId = null;
-  document.body.classList.add('closed');
+function paintTime(value, total) {
+  elapsed.textContent = formatTime(value);
+  duration.textContent = formatTime(total);
+  seekBar.style.setProperty('--played', (total ? Math.min(100, value * 100 / total) : 0) + '%');
+  seekBar.setAttribute('aria-valuetext', elapsed.textContent + ' / ' + duration.textContent);
 }
-// back to listening where we stopped (the saved position, if it is this chapter)
-function resumeListening() {
-  const p = book && PROG[book.id], ch = CHAPTERS[cur]; if (!ch) return;
-  loadChapter(cur, true, p && p.num === ch.num ? p.pos : 0);
+function renderTransport() {
+  const track = CHAPTERS[audioIndex];
+  const active = playing();
+  playBtn.disabled = readOnly || !track;
+  playBtn.classList.toggle('playing', active);
+  playBtn.setAttribute('aria-label', active ? '暫停' : '播放');
+  if (readOnly || scrubbing) return;
+  const ready = audioReady() && Number.isFinite(audioEl.duration) && audioEl.duration > 0;
+  const total = ready ? audioEl.duration : Number(track?.duration || 0);
+  seekBar.disabled = !ready;
+  seekBar.max = total || 1;
+  seekBar.value = audioTime();
+  paintTime(audioTime(), total);
 }
-function highlight() {
-  const t = audioEl.currentTime, e = entries.find(x => t >= x.begin && t <= x.end + 0.15);
-  if (!e || e.id === activeId) return;
-  const prev = activeId && contentEl.querySelector('[data-id="' + activeId + '"]'); if (prev) prev.classList.remove('active');
-  const el = contentEl.querySelector('[data-id="' + e.id + '"]');
-  if (el) { el.classList.add('active'); if (autoScroll) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
-  activeId = e.id;
+for (const event of ['play','pause','timeupdate','durationchange','emptied','ended','error']) {
+  audioEl.addEventListener(event, renderTransport);
 }
+playBtn.onclick = () => {
+  if (readOnly || audioIndex < 0) return;
+  if (playing()) { audioEl.pause(); return; }
+  if (readTimer) commitReading();
+  cancelReading();
+  if (audioEl.error) { loadAudio(audioIndex, true, audioTime(), null, true); return; }
+  const version = audioVersion;
+  audioEl.play().catch(() => {
+    if (!readOnly && version === audioVersion) toast('無法播放，請再試一次');
+  });
+};
+seekBar.oninput = () => {
+  if (!audioReady()) return;
+  scrubbing = true;
+  paintTime(seekBar.valueAsNumber, audioEl.duration);
+};
+seekBar.onchange = () => {
+  scrubbing = false;
+  if (!audioReady()) return;
+  cancelReading();
+  audioEl.currentTime = seekBar.valueAsNumber;
+  renderTransport();
+};
+seekBar.onpointercancel = () => { scrubbing = false; renderTransport(); };
+document.getElementById('volume').oninput = e => { audioEl.volume = e.target.valueAsNumber; };
 
-// ---- report mode: listeners mark lines that were read wrong; tools/reports.py downloads them, tools/fix.py re-voices them ----
+function toast(msg) {
+  toastEl.textContent = msg; toastEl.classList.add('show');
+  clearTimeout(toast._t); toast._t = setTimeout(() => toastEl.classList.remove('show'), 2200);
+}
+reportBtn.addEventListener('click', () => {
+  if (STATIC || !CHAPTERS[currentCh]) return;
+  reportMode = !reportMode;
+  reportBtn.classList.toggle('active', reportMode);
+  document.body.classList.toggle('report-mode', reportMode);
+  reportBtn.querySelector('span').textContent = reportMode ? '結束報錯' : '回報內容問題';
+  reportBtn.setAttribute('aria-pressed', String(reportMode));
+  endReport.hidden = !reportMode;
+  settingsSheet.close();
+  toast(reportMode ? '點有問題的句子標記，再點一次取消' : '已回到一般模式');
+});
+endReport.onclick = () => reportBtn.click();
 async function toggleReport(e, sp) {
-  const ch = CHAPTERS[cur].num, has = reported.has(e.id);
+  if (STATIC) return;
+  const version = textVersion;
+  const ch = CHAPTERS[currentCh].num;
+  const has = reported.has(e.id);
   let note = '';
-  if (!has) { note = prompt('哪裡有問題？（可留空，例如：唸錯字、斷掉、雜音）', ''); if (note === null) return; }
+  if (!has) {
+    note = prompt('哪裡有問題？（可留空，例如：斷掉、唸錯、雜音）', '');
+    if (note === null) return;
+  }
   try {
-    const r = await fetch('api/reports', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ book: book.id, ch, id: e.id, text: e.text, note, remove: has }) });
-    if (!r.ok) throw r.status;
+    const r = await fetch('api/reports', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ book: book.id, ch, id: e.id, text: e.text, note, remove: has }) });
+    if (!r.ok) throw new Error(r.status);
+    if (version !== textVersion) return;
     if (has) { reported.delete(e.id); sp.classList.remove('reported'); toast('已取消標記'); }
     else { reported.add(e.id); sp.classList.add('reported'); toast('已標記，謝謝'); }
   } catch (err) { toast('送出失敗，請再試一次'); }
 }
-
-// ---- lock screen / notification controls ----
-const MS = 'mediaSession' in navigator ? navigator.mediaSession : null;
-function setMediaMeta(ch) { if (MS) try { MS.metadata = new MediaMetadata({ title: ch.title, artist: book.title, album: '第 ' + ch.num + ' 章' }); } catch (e) {} }
-if (MS) {
-  const act = (n, f) => { try { MS.setActionHandler(n, f); } catch (e) {} };
-  act('play', () => audioEl.play()); act('pause', () => audioEl.pause());
-  act('seekbackward', d => audioEl.currentTime = Math.max(0, audioEl.currentTime - (d.seekOffset || 15)));
-  act('seekforward', d => audioEl.currentTime = audioEl.currentTime + (d.seekOffset || 15));
-  act('seekto', d => audioEl.currentTime = d.seekTime);
-  act('previoustrack', () => cur > 0 && loadChapter(cur - 1, true));
-  act('nexttrack', () => cur + 1 < CHAPTERS.length && loadChapter(cur + 1, true));
+function onSentClick(e, sp) {
+  if (reportMode) toggleReport(e, sp); else if (!readOnly) seekTo(e.begin);
 }
-
-// Behind Cloudflare Access an expired login turns every request into a redirect: reload the page to log in again.
-async function checkAuth() {
-  if (STATIC) return true;
-  let r; try { r = await fetch('api/progress', { cache: 'no-store', redirect: 'manual' }); } catch (e) { return null; }
-  if (r.type !== 'opaqueredirect' && r.status !== 401 && r.status !== 403) return true;
-  if (document.visibilityState === 'visible') { toast('登入已過期，重新登入中…'); setTimeout(() => location.reload(), 800); }
-  return false;
+let fontSize = Math.max(12, Math.min(36, Number(store.get('ab_fs', 18)) || 18));
+function applyFs() {
+  contentEl.style.fontSize = fontSize + 'px';
+  fontValue.textContent = fontSize;
+  document.getElementById('fsDown').disabled = fontSize <= 12;
+  document.getElementById('fsUp').disabled = fontSize >= 36;
+  store.set('ab_fs', fontSize);
 }
+applyFs();
+function changeFont(delta) {
+  const pos = sentenceNodes.length && window.scrollY > 0 ? visibleTime() : null;
+  fontSize = Math.min(36, Math.max(12, fontSize + delta));
+  applyFs();
+  if (pos !== null) restoreReading(pos);
+}
+document.getElementById('fsDown').onclick = () => changeFont(-2);
+document.getElementById('fsUp').onclick = () => changeFont(2);
 
-// ---- events ----
-audioEl.addEventListener('timeupdate', highlight);
-audioEl.addEventListener('timeupdate', () => { if (CHAPTERS[cur] && loadedNum === CHAPTERS[cur].num) { setProgress(loadedNum, audioEl.currentTime); pushProgress(false); } });
-audioEl.addEventListener('pause', () => { if (CHAPTERS[cur] && loadedNum === CHAPTERS[cur].num) { setProgress(loadedNum, audioEl.currentTime); pushProgress(true); } });
-audioEl.addEventListener('playing', prefetch);
-audioEl.addEventListener('ended', () => cur + 1 < CHAPTERS.length && loadChapter(cur + 1, true));
-audioEl.addEventListener('error', checkAuth);
-document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' ? pushProgress(true) : prefetch());
-// iOS Safari resets playbackRate when a new source loads: set the default too, and again after metadata
-function applyRate() { audioEl.defaultPlaybackRate = audioEl.playbackRate = parseFloat(rateEl.value); }
-rateEl.onchange = applyRate;
-chSel.onchange = () => loadChapter(parseInt(chSel.value), true);
-$('prevBtn').onclick = () => cur > 0 && loadChapter(cur - 1, true);
-$('nextBtn').onclick = $('dockNextBtn').onclick = () => cur + 1 < CHAPTERS.length && loadChapter(cur + 1, true);
-$('closeBtn').onclick = stopListening;
-$('listenBtn').onclick = resumeListening;
-$('playBtn').onclick = () => { if (!audioEl.src) return resumeListening(); audioEl.paused ? audioEl.play().catch(() => {}) : audioEl.pause(); };
-const syncPlayBtn = () => { const p = !audioEl.paused; $('playBtn').textContent = p ? '❚❚ 暫停' : '▶ 播放'; $('playBtn').setAttribute('aria-label', p ? '暫停' : '播放'); };
-['play', 'pause', 'ended', 'emptied'].forEach(ev => audioEl.addEventListener(ev, syncPlayBtn));
-$('autoScrollBtn').onclick = (ev) => { autoScroll = !autoScroll; ev.target.classList.toggle('active', autoScroll); ev.target.textContent = '自動捲動：' + (autoScroll ? '開' : '關'); };
-$('themeBtn').onclick = (ev) => { const l = document.body.classList.toggle('light'); ev.target.textContent = l ? '深色' : '淺色'; store.set('ab_light', l); };
-if (store.get('ab_light', false)) { document.body.classList.add('light'); $('themeBtn').textContent = '深色'; }
-let fs = store.get('ab_fs', 18);
-const applyFs = () => { contentEl.style.fontSize = fs + 'px'; store.set('ab_fs', fs); }; applyFs();
-$('fsDown').onclick = () => { fs = Math.max(12, fs - 2); applyFs(); };
-$('fsUp').onclick = () => { fs = Math.min(36, fs + 2); applyFs(); };
-$('moreBtn').onclick = () => document.querySelector('header').classList.toggle('open');
-$('reportBtn').onclick = (ev) => {
-  reportMode = !reportMode; ev.target.classList.toggle('active', reportMode); document.body.classList.toggle('report-mode', reportMode);
-  ev.target.textContent = reportMode ? '報錯模式：開' : '報錯模式'; toast(reportMode ? '點唸錯的句子標記，再點一次取消' : '已回到一般模式');
+pickAudioBtn.addEventListener('click', () => { if (!readOnly) audioFileInput.click(); });
+audioFileInput.addEventListener('change', () => {
+  const file = audioFileInput.files && audioFileInput.files[0];
+  if (readOnly || !file || !CHAPTERS[currentCh]) return;
+  loadAudio(currentCh, false, readingTime, URL.createObjectURL(file));
+  const label = file.name.length > 16 ? file.name.slice(0, 14) + '…' : file.name;
+  pickAudioBtn.querySelector('span').textContent = label;
+  pickAudioBtn.classList.add('active');
+});
+
+
+function playing() { return !readOnly && audioIndex >= 0 && !audioEl.paused && !audioEl.ended; }
+function audioReady() {
+  return !readOnly && loadedNum != null && loadedNum === CHAPTERS[audioIndex]?.num;
+}
+function audioTime() { return audioReady() ? audioEl.currentTime : audioStart; }
+function showReturn() {
+  const track = CHAPTERS[audioIndex];
+  returnBtn.hidden = readOnly || !track || !browsing;
+  if (track) returnBtn.textContent = '回到朗讀 · 第 ' + track.num + ' 章';
+}
+function saveTrack(force) {
+  if (!audioReady()) return;
+  setProgress(loadedNum, audioEl.currentTime);
+  pushProgress(force);
+}
+function clearCustom() {
+  if (customAudioUrl) URL.revokeObjectURL(customAudioUrl);
+  customAudioUrl = null;
+  audioFileInput.value = '';
+  pickAudioBtn.querySelector('span').textContent = '選擇音檔';
+  pickAudioBtn.classList.remove('active');
+}
+function unloadAudio() {
+  audioVersion++;
+  scrubbing = false;
+  audioIndex = -1;
+  loadedNum = null;
+  prefetch?.abort();
+  prefetch = null;
+  audioEl.onloadedmetadata = null;
+  audioEl.pause();
+  audioEl.removeAttribute('src');
+  audioEl.load();
+  clearCustom();
+  for (const item of CACHE.values()) if (item.url) URL.revokeObjectURL(item.url);
+  CACHE.clear();
+  clearHighlight();
+  configureMedia(false);
+}
+function loadAudio(idx, autoplay, startAt = 0, custom = null, refresh = false) {
+  const ch = CHAPTERS[idx];
+  if (readOnly || !ch) return;
+  if (audioIndex !== idx) {
+    prefetch?.abort();
+    prefetch = null;
+  }
+  const version = ++audioVersion;
+  audioIndex = idx;
+  scrubbing = false;
+  loadedNum = null;
+  audioStart = startAt;
+  audioLoadAt = Date.now();
+  clearHighlight();
+  clearCustom();
+  customAudioUrl = custom;
+  audioEl.onloadedmetadata = () => {
+    if (readOnly || version !== audioVersion) return;
+    if (audioStart) audioEl.currentTime = audioStart;
+    loadedNum = ch.num;
+    renderTransport();
+    setMediaPos();
+  };
+  const cached = CACHE.get(book.id + ':' + ch.num);
+  const source = chUrl(book, ch, 'mp3', refresh);
+  audioEl.src = custom || (!refresh && cached?.url) || source;
+  applyRate();
+  // Keep play() synchronous with ended for iOS background playback.
+  if (autoplay) audioEl.play().catch(() => {
+    if (!readOnly && version === audioVersion) toast('無法播放，請再試一次');
+  });
+  setMediaMeta(ch);
+  renderTransport();
+  showReturn();
+}
+function changeTrack(idx) {
+  if (readOnly || !CHAPTERS[idx]) return;
+  const follow = !browsing && currentCh === audioIndex;
+  loadAudio(idx, true);
+  if (follow) displayChapter(idx);
+  setProgress(CHAPTERS[idx].num, 0);
+  pushProgress(true);
+}
+function displayChapter(idx, position = 0, detached = false) {
+  cancelReading();
+  currentCh = idx;
+  readingTime = position;
+  browsing = detached;
+  renderTabs();
+  showReturn();
+  showText(CHAPTERS[idx], book);
+}
+function browse(idx) {
+  if (!CHAPTERS[idx] || idx === currentCh) return;
+  const listening = playing();
+  if (!listening) loadAudio(idx, false);
+  displayChapter(idx, 0, listening);
+}
+prevBtn.onclick = () => browse(currentCh - 1);
+nextBtn.onclick = () => browse(currentCh + 1);
+returnBtn.onclick = () => {
+  if (readOnly || audioIndex < 0) return;
+  if (audioIndex !== currentCh) displayChapter(audioIndex, audioTime());
+  else {
+    browsing = false;
+    showReturn();
+    restoreReading(audioTime());
+    updateHighlight();
+  }
 };
 
-async function openBook(b, autoplay) {
-  const list = await fetch(b.base + 'index.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : []).catch(() => []);
-  if (!list.length) { if (await checkAuth() !== false) toast('這本還沒有音檔'); if (book) bookSel.value = book.id; return; }
-  if (!audioEl.paused) audioEl.pause();
-  book = b; CHAPTERS = list; bookSel.value = b.id; document.title = b.title + ' · 有聲書';
-  chSel.innerHTML = ''; CHAPTERS.forEach((c, i) => chSel.add(new Option(c.title, i)));
-  const p = PROG[b.id]; let idx = p ? CHAPTERS.findIndex(c => c.num === p.num) : 0; if (idx < 0) idx = 0;
-  loadChapter(idx, autoplay, p && CHAPTERS[idx].num === p.num ? p.pos : 0);
+// Only user scrolling can take ownership. Layout, restoration and highlighting never save a new position.
+let scrollUntil = 0, readTimer = 0, sentenceNodes = [];
+function cancelReading() {
+  scrollUntil = 0;
+  clearTimeout(readTimer);
+  readTimer = 0;
 }
-bookSel.onchange = () => { pushProgress(true); openBook(BOOKS.find(b => b.id === bookSel.value), false); };
+function restoreReading(seconds) {
+  cancelReading();
+  if (!sentenceNodes.length) return;
+  let index = 0;
+  while (index + 1 < sentenceNodes.length && Number(sentenceNodes[index + 1].dataset.begin) <= seconds + 0.001) index++;
+  const top = sentenceNodes[index].getBoundingClientRect().top - 10;
+  window.scrollTo({ top: index ? window.scrollY + top : 0, behavior: 'instant' });
+}
+function visibleTime() {
+  const edge = 12;
+  let low = 0, high = sentenceNodes.length - 1;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (sentenceNodes[mid].getBoundingClientRect().bottom <= edge) low = mid + 1;
+    else high = mid;
+  }
+  return Number(sentenceNodes[low].dataset.begin);
+}
+function commitReading() {
+  clearTimeout(readTimer);
+  readTimer = 0;
+  if (playing() || !sentenceNodes.length) return;
+  readingTime = visibleTime();
+  browsing = false;
+  showReturn();
+  setProgress(CHAPTERS[currentCh].num, readingTime);
+  pushProgress(false);
+  if (readOnly) return;
+  clearHighlight();
+  if (audioIndex !== currentCh) loadAudio(currentCh, false, readingTime);
+  else {
+    audioStart = readingTime;
+    if (audioReady() && Math.abs(audioEl.currentTime - readingTime) > 0.1) audioEl.currentTime = readingTime;
+  }
+}
+function armScroll(e) {
+  if (e?.target?.closest?.('dialog, #dock, #floatTools') || catalogSheet.open || settingsSheet.open) return;
+  scrollUntil = Date.now() + 1000;
+}
+window.addEventListener('wheel', armScroll, { passive: true });
+window.addEventListener('touchmove', armScroll, { passive: true });
+window.addEventListener('pointerdown', e => {
+  if (e.target === document.documentElement) armScroll();
+  if (readTimer && dock.contains(e.target)) commitReading();
+});
+window.addEventListener('keydown', e => {
+  if (['ArrowDown', 'ArrowUp', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key) && e.target === document.body) armScroll();
+});
+window.addEventListener('scroll', () => {
+  if (Date.now() > scrollUntil || !sentenceNodes.length || catalogSheet.open || settingsSheet.open) return;
+  scrollUntil = Date.now() + 250;
+  if (playing()) {
+    browsing = true;
+    showReturn();
+    return;
+  }
+  clearTimeout(readTimer);
+  readTimer = setTimeout(commitReading, 180);
+}, { passive: true });
+function flushProgress() {
+  if (readTimer) commitReading();
+  if (audioReady()) saveTrack(true);
+  else pushProgress(true);
+}
+
+let textFailed = null;   // chapter whose text could not be loaded (retried when the page is visible again)
+async function showText(ch, bk) {
+  const version = ++textVersion;
+  cancelReading();
+  sentenceNodes = [];
+  curEntries = [];
+  activeId = null;
+  curDurKey = '';
+  contentEl.innerHTML = '<p>載入中…</p>';
+  let data;
+  const cached = CACHE.get(bk.id + ':' + ch.num);
+  textLoading = Date.now(); textFailed = null;
+  try {
+    if (cached && cached.data) data = cached.data;
+    else {
+      const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 15000);   // a request frozen in the background must not hang forever
+      try {
+        const response = await fetch(chUrl(bk, ch, 'json'), { signal: ctl.signal });
+        if (!response.ok) throw new Error(response.status);
+        data = await response.json();
+      } finally { clearTimeout(tm); }
+    }
+    if (version !== textVersion) return;
+    textLoading = 0;
+  }
+  catch (e) {
+    if (version !== textVersion) return;
+    textLoading = 0;
+    if (book !== bk || CHAPTERS[currentCh] !== ch) return;
+    textFailed = ch;
+    contentEl.innerHTML = '<p>載入失敗，點這裡重試</p>';
+    contentEl.firstChild.onclick = () => showText(ch, bk);
+    checkAuth();
+    return;
+  }
+  if (book !== bk || CHAPTERS[currentCh] !== ch) return;   // user moved on while this was loading
+  curEntries = data.entries;
+  curDur = data.duration || 0; curDurKey = bk.id + ':' + ch.num;
+  reported = new Set();
+  checkPair();
+  if (!STATIC) fetch('api/reports?book=' + encodeURIComponent(bk.id) + '&ch=' + ch.num).then(r => r.ok ? r.json() : []).then(list => {
+    if (version !== textVersion || book !== bk || CHAPTERS[currentCh] !== ch) return;
+    for (const x of list) {
+      reported.add(x.id);
+      const el = contentEl.querySelector('[data-id="' + x.id + '"]');
+      if (el) el.classList.add('reported');
+    }
+  }).catch(() => {});
+
+  contentEl.innerHTML = '';
+  const paras = new Map();
+  let titleEntry = null;
+
+  for (const e of curEntries) {
+    if (e.p === -1) {
+      titleEntry = e;
+    } else {
+      if (!paras.has(e.p)) paras.set(e.p, []);
+      paras.get(e.p).push(e);
+    }
+  }
+
+  const byline = document.createElement('div');
+  byline.className = 'book-name';
+  byline.textContent = bk.title;
+  contentEl.appendChild(byline);
+  const h1 = document.createElement('h1');
+  if (titleEntry) {
+    const sp = document.createElement('span');
+    sp.className = 'sent';
+    sp.dataset.id = titleEntry.id;
+    sp.dataset.begin = titleEntry.begin;
+    sp.textContent = titleEntry.text;
+    sp.onclick = () => onSentClick(titleEntry, sp);
+    h1.appendChild(sp);
+  } else h1.textContent = ch.title;
+  contentEl.appendChild(h1);
+
+  for (const [pIdx, items] of [...paras.entries()].sort((a, b) => a[0] - b[0])) {
+    const p = document.createElement('p');
+    for (const e of items) {
+      const sp = document.createElement('span');
+      sp.className = 'sent';
+      sp.dataset.id = e.id;
+      sp.dataset.begin = e.begin;
+      sp.textContent = e.text;
+      sp.onclick = () => onSentClick(e, sp);
+      p.appendChild(sp);
+    }
+    contentEl.appendChild(p);
+  }
+  sentenceNodes = Array.from(contentEl.querySelectorAll('.sent'));
+  if (!browsing && audioIndex === currentCh) readingTime = audioTime();
+  restoreReading(readingTime);
+  if (!browsing && !playing() && sentenceNodes.length) {
+    setProgress(ch.num, readingTime);
+    pushProgress(true);
+  }
+  updateHighlight();
+}
+
+// ---- lock screen / notification player (Media Session) ----
+const MS = 'mediaSession' in navigator ? navigator.mediaSession : null;
+function setMediaMeta(ch) {
+  if (!MS) return;
+  try {
+    MS.metadata = new MediaMetadata({ title: ch.title, artist: book.title, album: '第 ' + ch.num + ' 章' });
+  } catch (e) {}
+}
+function setMediaPos() {
+  if (readOnly || !MS || !MS.setPositionState || !isFinite(audioEl.duration)) return;
+  try { MS.setPositionState({ duration: audioEl.duration, playbackRate: audioEl.playbackRate, position: Math.min(audioEl.currentTime, audioEl.duration) }); } catch (e) {}
+}
+function configureMedia(enabled) {
+  if (!MS) return;
+  const actions = {
+    play: () => audioEl.play().catch(() => {}),
+    pause: () => audioEl.pause(),
+    seekbackward: d => { audioEl.currentTime = Math.max(0, audioEl.currentTime - (d.seekOffset || 15)); },
+    seekforward: d => { audioEl.currentTime = Math.min(audioEl.duration || 1e9, audioEl.currentTime + (d.seekOffset || 15)); },
+    seekto: d => { audioEl.currentTime = d.seekTime; },
+    previoustrack: () => changeTrack(audioIndex - 1),
+    nexttrack: () => changeTrack(audioIndex + 1),
+  };
+  for (const [name, handler] of Object.entries(actions)) {
+    try { MS.setActionHandler(name, enabled ? d => { if (!readOnly && audioIndex >= 0) handler(d); } : null); } catch (e) {}
+  }
+  if (!enabled) {
+    MS.metadata = null;
+    MS.playbackState = 'none';
+    try { MS.setPositionState?.(); } catch (e) {}
+  }
+}
+audioEl.addEventListener('play', () => {
+  if (readOnly || audioIndex < 0) { audioEl.pause(); return; }
+  cancelReading();
+  if (MS) MS.playbackState = 'playing';
+});
+audioEl.addEventListener('ratechange', setMediaPos);
+audioEl.addEventListener('seeked', () => {
+  if (!audioReady()) return;
+  setMediaPos();
+  saveTrack(false);
+  if (!browsing) readingTime = audioEl.currentTime;
+});
+function renderMode() {
+  document.body.classList.toggle('read-only', readOnly);
+  document.getElementById('modeNote').textContent = readOnly
+    ? '已停用朗讀，關閉後可手動播放' : '開啟後停止朗讀並隱藏播放鍵';
+  modeBtn.setAttribute('aria-pressed', String(readOnly));
+  drawFloat();
+  renderTransport();
+  audioEl.preload = readOnly ? 'none' : 'metadata';
+  audioEl.muted = readOnly;
+  audioFileInput.disabled = readOnly;
+  configureMedia(!readOnly);
+  showReturn();
+}
+function switchMode() {
+  if (settingsSheet.open) settingsSheet.close();
+  flushProgress();
+  if (sentenceNodes.length && browsing) readingTime = visibleTime();
+  else if (!readOnly && currentCh === audioIndex) readingTime = audioTime();
+  cancelReading();
+  browsing = false;
+  // Keep the exact line on screen, even if smooth audio following is still in flight.
+  window.scrollTo({ top: window.scrollY, behavior: 'instant' });
+  readOnly = !readOnly;
+  if (!readOnly && folded) { folded = false; saveFloat(); }
+  store.set('ab_read_only', readOnly);
+  if (readOnly) unloadAudio();
+  renderMode();
+  if (!readOnly) loadAudio(currentCh, false, readingTime);
+  if (sentenceNodes.length) {
+    setProgress(CHAPTERS[currentCh].num, readingTime);
+    pushProgress(true);
+  }
+  toast(readOnly ? '已切回純閱讀' : '已切換聽書，按播放開始朗讀');
+}
+modeBtn.onclick = switchMode;
+floatModeBtn.onclick = switchMode;
+renderMode();
+
+async function checkPair() {
+  const ch = CHAPTERS[currentCh], bk = book;
+  const key = ch ? bk.id + ':' + ch.num : '';
+  const version = audioVersion;
+  if (readOnly || customAudioUrl || audioIndex !== currentCh || !ch || loadedNum !== ch.num || curDurKey !== key || !curDur || !isFinite(audioEl.duration)) return;   // both halves must belong to this chapter
+  if (Math.abs(audioEl.duration - curDur) < 1.5) return;
+  if (pairChecked === key) return;
+  pairChecked = key;
+  try {
+    const response = await fetch(chUrl(bk, ch, 'json'), { cache: 'no-store' });
+    if (!response.ok) return;
+    const d = await response.json();
+    if (readOnly || version !== audioVersion || book !== bk || CHAPTERS[currentCh] !== ch) return;
+    const old = CACHE.get(key);
+    if (Math.abs(audioEl.duration - (d.duration || 0)) >= 1.5) {   // the audio is the stale one: reload it from the server where it was
+      loadAudio(audioIndex, playing(), audioTime(), null, true);
+      if (old && old.url) URL.revokeObjectURL(old.url);
+    }
+    CACHE.set(key, { data: d });
+    await showText(ch, bk);
+  } catch (e) { /* Keep the current pair when offline. */ }
+}
+audioEl.addEventListener('loadedmetadata', () => setTimeout(checkPair, 0));   // after the per-load handler has set loadedNum
+
+function seekTo(sec) {
+  if (readOnly) return;
+  cancelReading();
+  browsing = false;
+  showReturn();
+  readingTime = sec + 0.01;
+  if (audioIndex !== currentCh || !audioReady()) loadAudio(currentCh, true, readingTime);
+  else {
+    audioEl.currentTime = readingTime;
+    audioEl.play().catch(() => {});
+  }
+}
+function clearHighlight() {
+  contentEl.querySelector('.sent.active')?.classList.remove('active');
+  activeId = null;
+}
+function updateHighlight() {
+  if (!audioReady() || audioIndex !== currentCh || !playing()) return;
+  const t = audioEl.currentTime;
+  const entries = curEntries;
+  let found = null;
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i];
+    if (t >= e.begin && t <= e.end + 0.15) {
+      found = e.id;
+      break;
+    }
+  }
+  if (found && found !== activeId) {
+    if (activeId) {
+      const prev = contentEl.querySelector('[data-id="' + activeId + '"]');
+      if (prev) prev.classList.remove('active');
+    }
+    const cur = contentEl.querySelector('[data-id="' + found + '"]');
+    if (cur) {
+      cur.classList.add('active');
+      if (autoScroll && !browsing && !scrubbing && !settingsSheet.open && !catalogSheet.open && Date.now() > scrollUntil) {
+        cur.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+    activeId = found;
+  }
+}
+
+audioEl.addEventListener('timeupdate', updateHighlight);
+let lastSave = 0;
+audioEl.addEventListener('timeupdate', () => {
+  const n = Date.now();
+  if (playing() && n - lastSave > 5000) { lastSave = n; saveTrack(false); }
+});
+audioEl.addEventListener('pause', () => {
+  if (readOnly || !audioEl.paused || audioIndex < 0) return;
+  if (MS) MS.playbackState = 'paused';
+  saveTrack(true);
+  if (!browsing) readingTime = audioTime();
+});
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushProgress(); });
+window.addEventListener('pagehide', flushProgress);
+audioEl.addEventListener('playing', prefetchNext);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') unstick(); });
+window.addEventListener('pageshow', e => { if (e.persisted) unstick(); });   // restored from the back/forward cache
+// back on screen: if the chapter never finished loading (request frozen in the background), load it again at the saved position
+function unstick() {
+  if (!CHAPTERS[currentCh]) return;
+  const ch = CHAPTERS[currentCh];
+  const stuckText = textFailed === ch || (textLoading && Date.now() - textLoading > 8000);
+  const version = audioVersion, request = textVersion;
+  const stuckAudio = !readOnly && audioIndex >= 0 && (audioEl.error || (!audioReady() && Date.now() - audioLoadAt > 8000));
+  prefetchNext();
+  if (!stuckText && !stuckAudio) return;
+  checkAuth().then(ok => {
+    if (ok === false) return;
+    if (stuckAudio && !readOnly && version === audioVersion) loadAudio(audioIndex, false, audioTime());
+    if (stuckText && request === textVersion) showText(ch, book);
+  });
+}
+// Behind Cloudflare Access the browser must navigate to renew an expired login.
+function sessionValid(r) {
+  if (r.type !== 'opaqueredirect' && r.status !== 401 && r.status !== 403) return true;
+  if (document.visibilityState === 'visible') {
+    toast('登入已過期，重新登入中…');
+    setTimeout(() => location.reload(), 800);
+  }
+  return false;
+}
+async function checkAuth() {
+  if (STATIC) return true;
+  try {
+    return sessionValid(await fetch('api/progress', { cache: 'no-store', redirect: 'manual' }));
+  } catch (e) { return null; }
+}
+audioEl.addEventListener('error', () => { if (!readOnly && audioEl.error) checkAuth(); });
+audioEl.addEventListener('ended', () => {
+  if (!audioReady() || !audioEl.ended) return;
+  saveTrack(true);
+  changeTrack(audioIndex + 1);
+});
+// iOS Safari resets playbackRate when a new source loads: keep the default in step and re-apply after metadata
+function applyRate() { audioEl.defaultPlaybackRate = audioEl.playbackRate = parseFloat(rateEl.value); }
+rateEl.addEventListener('change', applyRate);
+audioEl.addEventListener('loadedmetadata', applyRate);
+autoScrollBtn.addEventListener('click', () => {
+  autoScroll = !autoScroll;
+  autoScrollBtn.setAttribute('aria-pressed', String(autoScroll));
+  store.set('ab_follow', autoScroll);
+});
+function setTheme(light) {
+  document.body.classList.toggle('light', light);
+  themeBtn.setAttribute('aria-pressed', String(!light));
+  document.querySelector('meta[name="theme-color"]').content = light ? '#faf7ef' : '#161718';
+}
+themeBtn.onclick = () => {
+  const light = !document.body.classList.contains('light');
+  setTheme(light);
+  store.set('ab_light', light);
+};
+setTheme(store.get('ab_light', false));
+autoScroll = store.get('ab_follow', true);
+autoScrollBtn.setAttribute('aria-pressed', String(autoScroll));
+const rate = store.get('ab_rate', '1');
+if (Array.from(rateEl.options).some(opt => opt.value === rate)) rateEl.value = rate;
+rateEl.addEventListener('change', () => store.set('ab_rate', rateEl.value));
+
+async function openBook(b) {
+  const version = ++bookVersion;
+  const list = await fetch(b.base + 'index.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : []).catch(() => []);
+  if (version !== bookVersion) return;
+  if (!list.length) {
+    if (await checkAuth() === false) return;   // login expired: checkAuth reloads the page
+    if (book) {
+      toast('這本還沒有章節');
+      bookSel.value = book.id;
+    } else contentEl.textContent = '這本還沒有章節。可在目錄切換書籍。';
+    return;
+  }
+  if (CHAPTERS.length) {
+    flushProgress();
+    unloadAudio();
+    configureMedia(!readOnly);
+  }
+  book = b; CHAPTERS = list; chapterList.replaceChildren(); bookSel.value = b.id;
+  saveLocal();
+  const p = PROG[b.id];
+  let idx = p ? CHAPTERS.findIndex(c => c.num === p.num) : 0;
+  if (idx < 0) idx = 0;
+  const start = p && CHAPTERS[idx].num === p.num ? p.pos : 0;
+  loadAudio(idx, false, start);
+  displayChapter(idx, start);
+}
+bookSel.onchange = () => {
+  catalogSheet.close();
+  const selected = BOOKS.find(b => b.id === bookSel.value);
+  if (selected) openBook(selected);
+};
+
+async function syncProgress() {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 4000);
+  try {
+    const response = await fetch('api/progress', { cache: 'no-store', signal: ctl.signal, redirect: 'manual' });
+    // Static hosts may return 404 or the HTML entry page for missing routes.
+    if (!sessionValid(response) || !response.ok || !response.headers.get('content-type')?.includes('json')) return;
+    const remote = await response.json();
+    if (!remote || typeof remote !== 'object' || Array.isArray(remote)) return;
+    STATIC = false;
+    document.body.classList.remove('static');
+    for (const { id } of BOOKS) {
+      const mine = PROG[id], theirs = remote[id];
+      if (theirs && (!mine || theirs.at > mine.at)) PROG[id] = theirs;
+      else if (mine && (!theirs || mine.at > theirs.at)) pushProgress(true, id);
+    }
+    store.set('ab_prog', PROG);
+  } catch (e) {
+    // A temporary outage should not prevent reading from local progress.
+  } finally { clearTimeout(timer); }
+}
 
 (async () => {
-  BOOKS = await fetch('books.json', { cache: 'no-store' }).then(r => r.json()).catch(() => []);
-  if (!BOOKS.length) { contentEl.innerHTML = '<p class="empty">還沒有書。用 tools/split.py 和 tools/gen.py 生成第一本。</p>'; return; }
-  BOOKS.forEach(b => bookSel.add(new Option(b.title, b.id)));
-  try {   // merge with the server copy: per book, the newer one wins
-    const remote = await fetch('api/progress', { cache: 'no-store' }).then(r => {
-      // static hosting (GitHub Pages...): no API, so progress stays on this device and report mode is hidden
-      // 404, or a 200 page that is not JSON (hosts that answer every path with index.html) = no backend
-      const isJson = (r.headers.get('content-type') || '').includes('json');
-      if (r.status === 404 || (r.ok && !isJson)) { STATIC = true; document.body.classList.add('static'); return {}; }
-      if (!r.ok) { checkAuth(); return {}; }   // login expired or a server error: not static
-      return r.json();
-    });
-    for (const [k, v] of Object.entries(remote || {})) if (v && (!PROG[k] || v.at > PROG[k].at)) PROG[k] = v;
-  } catch (e) {}
-  let pick = BOOKS.find(b => b.id === store.get('ab_book', '')) || BOOKS[0], best = 0;
-  for (const b of BOOKS) if (PROG[b.id] && PROG[b.id].at > best) { best = PROG[b.id].at; pick = b; }
-  openBook(pick, false);
+  const list = await fetch('books.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : []).catch(() => []);
+  if (!Array.isArray(list) || !list.length) {
+    contentEl.textContent = '還沒有書。用 tools/split.py 和 tools/gen.py 生成第一本。';
+    return;
+  }
+  BOOKS = list;
+  await syncProgress();
+  for (const b of BOOKS) bookSel.add(new Option(b.title, b.id));
+  const last = store.get('ab_book', '');
+  let pick = BOOKS.find(b => b.id === last) || BOOKS[0];
+  for (const b of BOOKS) {
+    if ((PROG[b.id]?.at || 0) > (PROG[pick.id]?.at || 0)) pick = b;
+  }
+  openBook(pick);
 })();
 </script>
 </body>

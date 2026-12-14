@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
@@ -61,6 +62,14 @@ object Playback {
     var sleepRemaining by mutableStateOf<Int?>(null)
     var sleepAtChapterEnd by mutableStateOf(false)
     private var sleepJob: Job? = null
+    private var replacingItem = false
+
+    private fun updatePlaybackState() {
+        val state = exo.playbackState
+        isBuffering = hasItem && state == Player.STATE_BUFFERING
+        isPlaying = hasItem && exo.playWhenReady && (state == Player.STATE_READY || isBuffering)
+        if (state == Player.STATE_READY && exo.duration > 0) duration = exo.duration / 1000.0
+    }
 
     fun init(context: Context) {
         // 串流時每個請求都帶上當下的登入 cookie；本機檔案走檔案來源
@@ -79,24 +88,35 @@ object Playback {
             .build()
         exo.setPlaybackSpeed(Prefs.rate)
         exo.addListener(object : Player.Listener {
-            override fun onIsPlayingChanged(playing: Boolean) {
-                isPlaying = playing || (exo.playWhenReady && exo.playbackState == Player.STATE_BUFFERING)
-                if (!exo.playWhenReady) Model.saveNow()
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                updatePlaybackState()
+                // 更換章節時，Model 可能已指向新章，不可再寫入舊音檔的位置。
+                if (!playWhenReady && hasItem && !replacingItem && exo.playerError == null &&
+                    exo.playbackState != Player.STATE_ENDED) {
+                    position = exo.currentPosition / 1000.0
+                    Model.saveNow()
+                }
             }
             override fun onPlaybackStateChanged(state: Int) {
-                isBuffering = state == Player.STATE_BUFFERING
-                isPlaying = exo.isPlaying || (exo.playWhenReady && state == Player.STATE_BUFFERING)
-                if (state == Player.STATE_READY && exo.duration > 0) duration = exo.duration / 1000.0
-                if (state == Player.STATE_ENDED) Model.chapterEnded()
+                updatePlaybackState()
+                if (state == Player.STATE_ENDED && hasItem && !replacingItem && exo.playWhenReady) {
+                    position = exo.currentPosition / 1000.0
+                    Model.chapterEnded()
+                }
             }
-            override fun onPlayerError(error: PlaybackException) { Model.playbackFailed() }
+            override fun onPlayerError(error: PlaybackException) {
+                if (!hasItem || replacingItem) return
+                exo.pause()
+                updatePlaybackState()
+                Model.playbackFailed()
+            }
         })
         sessionPlayer = ChapterPlayer(exo)
 
         scope.launch {
             while (true) {
                 delay(250)
-                if (hasItem && exo.playbackState != Player.STATE_IDLE) {
+                if (hasItem && exo.isPlaying) {
                     position = exo.currentPosition / 1000.0
                     Model.tick(position)
                 }
@@ -105,26 +125,49 @@ object Playback {
     }
 
     fun load(uri: Uri, startAt: Double, autoplay: Boolean, title: String, artist: String, durationHint: Double, artwork: ByteArray?) {
+        if (Prefs.textOnly) return
         val meta = MediaMetadata.Builder().setTitle(title).setArtist(artist)
         if (artwork != null) meta.setArtworkData(artwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
-        exo.setMediaItem(MediaItem.Builder().setUri(uri).setMediaMetadata(meta.build()).build(), (startAt * 1000).toLong())
-        exo.setPlaybackSpeed(Prefs.rate)
-        exo.playWhenReady = autoplay
-        exo.prepare()
-        hasItem = true
-        duration = durationHint
-        position = startAt
+        replacingItem = true
+        try {
+            hasItem = true
+            duration = durationHint
+            position = startAt.coerceAtLeast(0.0)
+            exo.setMediaItem(MediaItem.Builder().setUri(uri).setMediaMetadata(meta.build()).build(), (position * 1000).toLong())
+            exo.setPlaybackSpeed(Prefs.rate)
+            exo.playWhenReady = autoplay
+            exo.prepare()
+        } finally {
+            replacingItem = false
+            updatePlaybackState()
+        }
     }
 
-    fun play() { if (hasItem) { if (exo.playbackState == Player.STATE_IDLE) exo.prepare(); exo.play() } }
+    fun play() {
+        if (Prefs.textOnly || !hasItem) return
+        when (exo.playbackState) {
+            Player.STATE_IDLE -> exo.prepare()
+            Player.STATE_ENDED -> seek(0.0)
+        }
+        exo.play()
+    }
     fun pause() { exo.pause() }
     fun seek(seconds: Double) {
-        val target = seconds.coerceIn(0.0, if (duration > 0) duration - 0.2 else seconds.coerceAtLeast(0.0))
+        val target = clampPosition(seconds, duration)
         position = target
-        exo.seekTo((target * 1000).toLong())
+        if (hasItem) exo.seekTo((target * 1000).toLong())
     }
-    fun skip(delta: Double) = seek(position + delta)
-    fun stop() { exo.playWhenReady = false; exo.stop(); exo.clearMediaItems(); hasItem = false; isPlaying = false; position = 0.0 }
+    fun skip(delta: Double) = Model.seekAudio(Model.audioPosition + delta)
+    fun stop() {
+        setSleep(null)
+        hasItem = false
+        exo.pause()
+        exo.stop()
+        exo.clearMediaItems()
+        position = 0.0
+        duration = 0.0
+        updatePlaybackState()
+    }
 
     fun setRate(rate: Float) {
         Prefs.rate = rate
@@ -137,10 +180,13 @@ object Playback {
         sleepAtChapterEnd = false
         sleepRemaining = minutes?.let { it * 60 }
         if (minutes == null) return
+        val deadline = SystemClock.elapsedRealtime() + minutes * 60_000L
         sleepJob = scope.launch {
-            while ((sleepRemaining ?: 0) > 0) {
-                delay(1000)
-                sleepRemaining = (sleepRemaining ?: 1) - 1
+            while (true) {
+                val remaining = deadline - SystemClock.elapsedRealtime()
+                if (remaining <= 0) break
+                sleepRemaining = ((remaining + 999) / 1000).toInt()
+                delay(remaining.coerceAtMost(1000L))
             }
             sleepRemaining = null
             pause()
@@ -158,16 +204,42 @@ object Playback {
 /** 給通知列與鎖定畫面用：把「上一首／下一首」對應到上一章／下一章。 */
 @OptIn(UnstableApi::class)
 private class ChapterPlayer(player: Player) : ForwardingPlayer(player) {
+    override fun play() {
+        if (Playback.hasItem) Model.togglePlay(forcePlay = true)
+    }
+    override fun setPlayWhenReady(playWhenReady: Boolean) {
+        if (playWhenReady) play() else pause()
+    }
+    override fun stop() {
+        if (Playback.hasItem) Model.endListening()
+    }
+    override fun seekTo(positionMs: Long) {
+        if (!Playback.hasItem) return
+        Playback.seek(positionMs.coerceAtLeast(0L) / 1000.0)
+        Model.externalSeek(Playback.position)
+    }
+    override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
+        if (mediaItemIndex == currentMediaItemIndex) seekTo(positionMs)
+    }
+    override fun seekToDefaultPosition() = seekTo(0L)
+    override fun seekToDefaultPosition(mediaItemIndex: Int) = seekTo(mediaItemIndex, 0L)
+    override fun seekBack() { if (Playback.hasItem) Playback.skip(-Playback.SKIP_SECONDS) }
+    override fun seekForward() { if (Playback.hasItem) Playback.skip(Playback.SKIP_SECONDS) }
     override fun getAvailableCommands(): Player.Commands = super.getAvailableCommands().buildUpon()
-        .add(Player.COMMAND_SEEK_TO_NEXT).add(Player.COMMAND_SEEK_TO_PREVIOUS)
-        .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM).add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM).build()
+        .removeAll(Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+            Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+        .addIf(Player.COMMAND_SEEK_TO_NEXT, hasNextMediaItem())
+        .addIf(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, hasNextMediaItem())
+        .addIf(Player.COMMAND_SEEK_TO_PREVIOUS, hasPreviousMediaItem())
+        .addIf(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM, hasPreviousMediaItem())
+        .build()
     override fun isCommandAvailable(command: Int) = availableCommands.contains(command)
-    override fun hasNextMediaItem() = Model.hasNext
-    override fun hasPreviousMediaItem() = Model.hasPrevious
-    override fun seekToNext() = Model.nextChapter()
-    override fun seekToNextMediaItem() = Model.nextChapter()
-    override fun seekToPrevious() = Model.previousChapter()
-    override fun seekToPreviousMediaItem() = Model.previousChapter()
+    override fun hasNextMediaItem() = Playback.hasItem && Model.hasNextAudio
+    override fun hasPreviousMediaItem() = Playback.hasItem && Model.hasPreviousAudio
+    override fun seekToNext() { if (hasNextMediaItem()) Model.nextAudioChapter() }
+    override fun seekToNextMediaItem() = seekToNext()
+    override fun seekToPrevious() { if (hasPreviousMediaItem()) Model.previousAudioChapter() }
+    override fun seekToPreviousMediaItem() = seekToPrevious()
 }
 
 /** 讓播放在背景與鎖定畫面持續，並提供系統的媒體通知。 */
@@ -176,12 +248,16 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        if (Prefs.textOnly) {
+            stopSelf()
+            return
+        }
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         session = MediaSession.Builder(this, Playback.sessionPlayer).setSessionActivity(open).build()
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = if (Prefs.textOnly) null else session
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         if (!Playback.exo.playWhenReady) stopSelf()

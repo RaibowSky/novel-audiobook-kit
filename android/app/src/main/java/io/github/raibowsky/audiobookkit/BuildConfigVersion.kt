@@ -1,3 +1,3 @@
 package io.github.raibowsky.audiobookkit
 
-object BuildConfigVersion { const val NAME = "1.0" }
+object BuildConfigVersion { const val NAME = "2.0" }

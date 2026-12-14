@@ -3,6 +3,7 @@ package io.github.raibowsky.audiobookkit
 import android.content.Context
 import android.content.SharedPreferences
 import android.icu.text.Transliterator
+import android.util.AtomicFile
 import android.webkit.CookieManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -199,6 +200,19 @@ object Store {
     fun downloadFile(id: String, num: Int, ext: String) = File(downloads, "$id/ch$num.$ext")
 
     fun read(file: File): String? = try { if (file.exists()) file.readText() else null } catch (e: Exception) { null }
+    /** 進度不可先清空再寫入，否則程序中斷會連上一筆也遺失。 */
+    fun writeAtomic(file: File, text: String): Boolean = runCatching {
+        val target = AtomicFile(file)
+        val stream = target.startWrite()
+        try {
+            stream.write(text.toByteArray())
+            target.finishWrite(stream)
+        } catch (e: Exception) {
+            target.failWrite(stream)
+            throw e
+        }
+    }.isSuccess
+
     fun write(file: File, text: String) {
         try { file.parentFile?.mkdirs(); file.writeText(text) } catch (e: Exception) { }
     }
@@ -212,32 +226,112 @@ object Prefs {
     var fontSize by mutableFloatStateOf(20f)
     var lineSpacing by mutableFloatStateOf(10f)
     var theme by mutableStateOf("paper")
+    private var dayTheme = "paper"
+    private var nightTheme = "black"
+    var paged by mutableStateOf(false)
+    var textOnly by mutableStateOf(true)
+        private set
+    var floatVisible by mutableStateOf(true)
+        private set
+    var toolbarFolded by mutableStateOf(false)
+        private set
+    internal var floatPosition by mutableStateOf(FloatPosition())
+        private set
+
+    fun updateFloatVisible(on: Boolean) {
+        if (floatVisible == on) return
+        floatVisible = on
+        val edit = sp.edit().putBoolean("floatVisible", on)
+        // 切換浮動鍵後展開底部工具列，讓設定入口保持可見。
+        if (toolbarFolded) {
+            toolbarFolded = false
+            edit.putBoolean("toolbarFolded", false)
+        }
+        edit.apply()
+    }
+
+    fun updateToolbarFolded(folded: Boolean) {
+        if (toolbarFolded == folded) return
+        toolbarFolded = folded
+        sp.edit().putBoolean("toolbarFolded", folded).apply()
+    }
+
+    private fun Float.safeRatio(fallback: Float): Float =
+        if (isFinite()) coerceIn(0f, 1f) else fallback
+
+    internal fun updateFloatPosition(position: FloatPosition) {
+        val next = position.copy(
+            x = position.x.safeRatio(floatPosition.x),
+            y = position.y.safeRatio(floatPosition.y),
+        )
+        if (floatPosition == next) return
+        floatPosition = next
+        sp.edit().putFloat("floatX", next.x).putFloat("floatY", next.y)
+            .putBoolean("floatDocked", next.docked).apply()
+    }
+
+    val playerBookId: String? get() = sp.getString("playerBookId", null)
+
+    fun rememberPlayer(bookId: String?) {
+        sp.edit().putString("playerBookId", bookId).apply()
+    }
+
+    fun updateTextOnly(on: Boolean) {
+        textOnly = on
+        val edit = sp.edit().putBoolean("textOnly", on)
+        if (on) edit.remove("playerBookId")
+        edit.apply()
+    }
+    var linkChapters by mutableStateOf(false)
     var brightness by mutableFloatStateOf(-1f)   // -1 = 跟隨系統
     var tapScroll by mutableStateOf(true)
     var autoFollow by mutableStateOf(true)
     var traditional by mutableStateOf(false)
     var rate by mutableFloatStateOf(1f)
-    var server by mutableStateOf("")
     var loginState = ""
+    var server by mutableStateOf("")
 
     fun init(context: Context) {
         sp = context.getSharedPreferences("prefs", Context.MODE_PRIVATE)
         fontSize = sp.getFloat("fontSize", 20f)
         lineSpacing = sp.getFloat("lineSpacing", 10f)
         theme = sp.getString("theme", "paper") ?: "paper"
+        dayTheme = sp.getString("dayTheme", "paper") ?: "paper"
+        nightTheme = sp.getString("nightTheme", "black") ?: "black"
+        if (theme == "gray" || theme == "black") nightTheme = theme else dayTheme = theme
+        paged = sp.getBoolean("paged", false)
+        textOnly = sp.getBoolean("textOnly", true)
+        val saved = sp.all
+        floatVisible = saved["floatVisible"] as? Boolean ?: true
+        toolbarFolded = saved["toolbarFolded"] as? Boolean ?: false
+        floatPosition = FloatPosition(
+            x = (saved["floatX"] as? Float)?.safeRatio(1f) ?: 1f,
+            y = (saved["floatY"] as? Float)?.safeRatio(1f) ?: 1f,
+            docked = saved["floatDocked"] as? Boolean ?: true,
+        )
+        linkChapters = sp.getBoolean("linkChapters", false)
         brightness = sp.getFloat("brightness", -1f)
         tapScroll = sp.getBoolean("tapScroll", true)
         autoFollow = sp.getBoolean("autoFollow", true)
         traditional = sp.getBoolean("traditional", false)
         rate = sp.getFloat("rate", 1f)
-        server = sp.getString("server", "") ?: ""
         loginState = sp.getString("loginState", "") ?: ""
+        server = sp.getString("server", "") ?: ""
+    }
+
+    fun toggleNight() {
+        theme = if (theme == "gray" || theme == "black") dayTheme else nightTheme
+        save()
     }
 
     fun save() {
+        if (theme == "gray" || theme == "black") nightTheme = theme else dayTheme = theme
         sp.edit().putFloat("fontSize", fontSize).putFloat("lineSpacing", lineSpacing).putString("theme", theme)
+            .putString("dayTheme", dayTheme).putString("nightTheme", nightTheme).putBoolean("paged", paged)
+            .putBoolean("linkChapters", linkChapters)
             .putFloat("brightness", brightness).putBoolean("tapScroll", tapScroll).putBoolean("autoFollow", autoFollow)
-            .putBoolean("traditional", traditional).putFloat("rate", rate).putString("server", server).putString("loginState", loginState).apply()
+            .putBoolean("traditional", traditional).putFloat("rate", rate).putString("server", server)
+            .putString("loginState", loginState).apply()
     }
 }
 
@@ -245,6 +339,11 @@ object TextConvert {
     private val toTraditional by lazy { Transliterator.getInstance("Hans-Hant") }
     /** 逐字的簡轉繁（系統內建轉換，不做詞彙層級的修正）。 */
     fun traditional(text: String): String = try { toTraditional.transliterate(text) } catch (e: Exception) { text }
+}
+
+internal fun clampPosition(seconds: Double, duration: Double): Double {
+    val limit = if (duration > 0) (duration - 0.2).coerceAtLeast(0.0) else Double.MAX_VALUE
+    return if (seconds.isFinite()) seconds.coerceIn(0.0, limit) else 0.0
 }
 
 fun formatTime(seconds: Double): String {
